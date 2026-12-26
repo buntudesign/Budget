@@ -6,7 +6,7 @@ function querySelector(q){
  if(!dom.has(q)) dom.set(q,{style:{},elements:{scope:{value:'one'},end:{}},close(){},showModal(){}})
  return dom.get(q)
 }
-const context={assert,console,crypto,document:{querySelector,addEventListener(){}},navigator:{},window:{scrollTo(){},addEventListener(){}},localStorage:{getItem(){},setItem(){}}}
+const context={TextEncoder,TextDecoder,structuredClone,assert,console,crypto,document:{querySelector,addEventListener(){}},navigator:{},window:{scrollTo(){},addEventListener(){}},localStorage:{getItem(){},setItem(){}}}
 vm.runInNewContext(['icons.js','engine.js','vault.js','app.js'].map(read).join('\n')+`
 data.entries.push({id:"test",name:"Test",cat:"Test",kind:"expense",start:m,step:1,plan:100})
 for(let i=0;i<5;i++){go(i);assert($('main').innerHTML.includes(pages[i]))}
@@ -28,3 +28,24 @@ assert.equal(shift('2030-12',1),'2031-01')
 assert.throws(()=>validate({}))
 console.log('OK · cinq vues, formulaires, tarifs, paiements, projections et validation')
 `,context)
+context.window.location={search:'?vide'}
+vm.runInNewContext(['icons.js','engine.js','vault.js','app.js'].map(read).join('\n')+`
+;(async()=>{
+ assert(blank);assert.equal(data.entries.length,0);menu();papers()
+ const f={name:'test.pdf',size:3,arrayBuffer:async()=>new Uint8Array([1,2,3]).buffer}
+ for(const kind of kinds)await addPaper(f,kind,m)
+ assert.equal(temporary.size,4)
+ await assert.rejects(addPaper({...f,name:'a.html'},kinds[0],m))
+ await assert.rejects(addPaper({...f,size:25000000},kinds[0],m))
+ await persist(data)
+ console.log('OK · version vide et pièces temporaires')
+})()`,{...context})
+context.window.location.search=''
+vm.runInNewContext(['icons.js','engine.js','vault.js','app.js'].map(read).join('\n')+`
+;(async()=>{
+ vaultKey=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt'])
+ const bytes=new TextEncoder().encode('test')
+ const box=await protect(bytes)
+ assert.equal(new TextDecoder().decode(await recover(box)),'test')
+ console.log('OK · chiffrement des documents')
+})()`,{...context})

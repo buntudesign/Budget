@@ -12,7 +12,7 @@ const defaults=['Revenus','Revenus exceptionnels','Logement et énergie','Crédi
 const colors=['#128573','#e7a65a','#7290d1','#b58ccf','#de7562','#8aa673','#67b2bc','#b8a183']
 const pict=e=>e.kind==='income'?'Banknote':e.kind==='transfer'?'ArrowLeftRight':(/loyer|logement/i.test(e.cat)?'House':/course|achat/i.test(e.cat)?'ShoppingCart':/transp|voiture/i.test(e.cat)?'Car':/crédit|carte/i.test(e.cat)?'CreditCard':/télécom/i.test(e.cat)?'Wifi':/loisirs|sorties/i.test(e.cat)?'Utensils':/assurance|santé/i.test(e.cat)?'HeartPulse':/cloud|abonnem/i.test(e.cat)?'Laptop':'ReceiptText')
 function fresh(){return {version:1,month:today(),entries:[],goals:[],reserve:0,log:[]}}
-const key='clair-private-v1'
+const blank=window.location?.search==='?vide', key='clair-private-v1'
 let data=fresh(),readError=false
 let m=data.month,page=0,search='',cat='',kind='',rows=[],timer,undo=null
 function toast(t){clearTimeout(timer);$('#toast').textContent=t;timer=setTimeout(()=>$('#toast').textContent='',3200)}
@@ -87,8 +87,8 @@ function historyView(){
 function render(){
  const t=totals(data,m)
  rows=t.rows.sort((a,b)=>(a.day||32)-(b.day||32))
- $('header').innerHTML=`<div class="bar"><div class="brand"><svg width="35" height="35" viewBox="0 0 36 36"><rect width="36" height="36" rx="12" fill="#106653"/><circle cx="23" cy="12" r="5" fill="#ffda91"/><path d="M5 24Q10 13 18 20T31 18Q27 35 5 24" fill="#b4f1cf"/></svg>Clair</div><nav>${pages.map((n,i)=>btn('page:'+i,i===0?'Accueil':n,tabs[i],page===i?'active':'')).join('')}</nav><div class="row">${data.demo?btn('settings','Démo','','tag demo'):''}${btn('settings','','Settings2','soft','Données et réglages')}</div></div>`
- $('main').innerHTML=`<div class="pair title"><h1>${pages[page]}</h1><div class="tools">${datebar()}${page<4?btn(page===3?'goal':'add',page===3?'Projet':'Ajouter','Plus','primary'):''}</div></div>${data.demo?`<div class="pair tip" style="margin-bottom:18px"><span>Données fictives${readError?' • Stockage indisponible':''}</span>${btn('settings','Importer ou démarrer','ArrowRight','link')}</div>`:''}${[overview,journal,forecast,projects,historyView][page](t)}`
+ $('header').innerHTML=`<div class="bar"><div class="row">${btn('menu','','Menu','soft','Menu')}<div class="brand"><svg width="35" height="35" viewBox="0 0 36 36"><rect width="36" height="36" rx="12" fill="#106653"/><circle cx="23" cy="12" r="5" fill="#ffda91"/><path d="M5 24Q10 13 18 20T31 18Q27 35 5 24" fill="#b4f1cf"/></svg>Clair</div></div><nav>${pages.map((n,i)=>btn('page:'+i,i===0?'Accueil':n,tabs[i],page===i?'active':'')).join('')}</nav><div class="row">${btn('docs','<span>Documents</span>','FileText','soft','Documents')}${btn('settings','','Settings2','soft','Données et réglages')}</div></div>`
+ $('main').innerHTML=`<div class="pair title"><h1>${pages[page]}</h1><div class="tools">${datebar()}${page<4?btn(page===3?'goal':'add',page===3?'Projet':'Ajouter','Plus','primary'):''}</div></div>${blank?`<div class="pair tip" style="margin-bottom:18px"><span><b>Version vide</b> · Essai temporaire</span>${btn('docs','Importer','Upload','soft')}</div>`:''}${data.demo?`<div class="pair tip" style="margin-bottom:18px"><span>Données fictives${readError?' • Stockage indisponible':''}</span>${btn('settings','Importer ou démarrer','ArrowRight','link')}</div>`:''}${[overview,journal,forecast,projects,historyView][page](t)}`
  $('#month').onchange=e=>goMonth(e.target.value)
  $('#month').onclick=e=>{try{e.target.showPicker()}catch{}}
  if(page===1){
@@ -100,6 +100,7 @@ function render(){
 function goMonth(date){if(monthOK(date)){m=date;render()}}
 function go(n){page=n;cat=kind=search='';window.scrollTo(0,0);render()}
 function modal(title,html,save,extra='',action='Enregistrer'){
+ dialog.className=''
  dialog.innerHTML=`<div class="pair"><h2>${title}</h2>${btn('close','','X','','Fermer')}</div>${save?`<form><div class="fields">${html}</div><div class="actions">${extra}<button class="primary">${action}</button></div></form>`:html}`
  if(save)$('form').onsubmit=e=>{e.preventDefault();save(Object.fromEntries(new FormData(e.target)))}
  if(!dialog.open)dialog.showModal()
@@ -141,10 +142,10 @@ function goalEdit(g){
  },g?btn('delgoal:'+data.goals.indexOf(g),'Retirer','Trash2','danger'):'')
 }
 function settings(){
- modal('Mes données',`${btn('lock','Verrouiller','','soft')}<p>Budget ${data.demo?'de démonstration':'personnel'} chiffré dans ce navigateur. Les changements restent sur cet appareil. Sauvegardez-le avant de changer d’appareil ou de supprimer les données du site.</p>
- <div class="stack sp">${btn('import','Importer un budget JSON','Upload','primary')}${btn('export','Sauvegarder en JSON','Download','soft')}${btn('reset','Créer un budget vide','Plus','soft')}${undo?btn('undo','Annuler le dernier changement','History','soft'):''}</div>
+ modal('Mes données',`${blank?'':btn('lock','Verrouiller','','soft')}<p>${blank?'Essai temporaire. Tout sera effacé en quittant ou en rechargeant cette page.':'Budget personnel chiffré dans ce navigateur.'} Les changements restent sur cet appareil. Sauvegardez-le avant de changer d’appareil ou de supprimer les données du site.</p>
+ <div class="stack sp">${btn('docs','Importer des documents','FileText','soft')}${btn('import','Importer un budget JSON','Upload','primary')}${btn('export','Sauvegarder en JSON','Download','soft')}${btn('reset','Réinitialiser les opérations et projets','Plus','soft')}${undo?btn('undo','Annuler le dernier changement','History','soft'):''}</div>
  <input id="upload" hidden type="file" accept=".json,application/json">
- <p class="small">Le fichier de sauvegarde contient vos informations en clair. Conservez-le en lieu sûr. Aucune synchronisation bancaire.</p>
+ <p class="small">Les documents sont exclus de la sauvegarde. Le fichier de sauvegarde contient vos informations en clair. Conservez-le en lieu sûr. Aucune synchronisation bancaire.</p>
  <details><summary>Installer sur mon appareil</summary><p>Ouvrez le site en HTTPS. Sur iPhone, utilisez Partager puis Sur l’écran d’accueil dans Safari. Sur ordinateur ou Android, utilisez Installer dans le menu du navigateur si proposé.</p></details>`)
  $('#upload').onchange=async e=>{
  const file=e.target.files[0];if(!file)return
@@ -164,11 +165,15 @@ document.addEventListener('click',e=>{
  const [action,i]=button.dataset.do.split(':'),entry=rows[i]
  switch(action){
  case 'close':dialog.close();break
+ case 'menu':menu();break
+ case 'docs':papers();break
+ case 'blank':switchMode(true);break
+ case 'private':switchMode(false);break
  case 'lock':location.reload();break
  case 'settings':settings();break
  case 'prev':goMonth(shift(m,-1));break
  case 'next':goMonth(shift(m,1));break
- case 'page':go(+i);break
+ case 'page':dialog.close();go(+i);break
  case 'open':goMonth(i);go(1);break
  case 'group':go(1);cat=categories()[+i]||'';kind='expense';render();break
  case 'add':edit();break
@@ -193,18 +198,19 @@ document.addEventListener('click',e=>{
  case 'undo':if(undo&&confirm('Restaurer la version précédente ?')){replaceData(undo);undo=null}break
  }
 })
-window.addEventListener('storage',e=>{if(e.key===key||e.key===null)location.reload()})
+window.addEventListener('storage',e=>{if(!blank&&(e.key===key||e.key===null))location.reload()})
 if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').catch(()=>toast('Mode hors connexion indisponible'))
 let vaultKey=null,previous=null
 async function persist(db){
+ if(blank){validate(db);return}
  const encrypted=await seal(vaultKey,validate(db))
  if(localStorage.getItem(key)!==previous)throw Error('Budget modifié ailleurs')
  localStorage.setItem(key,encrypted)
  previous=encrypted
 }
 function lockScreen(){
- $('main').innerHTML=`<section class="card" style="max-width:440px;margin:9vh auto"><h1>Clair</h1>
- <h2>Mon budget privé</h2><p class="small">Choisissez votre fichier de clé ou collez son contenu. La clé reste sur votre appareil.</p>
+ $('header').innerHTML=`<div class="bar"><div class="row">${btn('menu','','Menu','soft','Menu')}<div class="brand">Clair</div></div>${btn('blank','Version vide','LayoutDashboard','soft')}</div>`
+ $('main').innerHTML=`<section class="card" style="max-width:440px;margin:9vh auto"><h1>Mon budget privé</h1><p class="small">Choisissez votre fichier de clé ou collez son contenu. La clé reste sur votre appareil.</p>
  <form class="stack"><label class="soft" style="padding:14px;border-radius:12px;cursor:pointer;text-align:center">Choisir mon fichier de clé<input id="keyfile" hidden type="file" accept=".txt,text/plain"></label>
  <label>Clé personnelle<input type="password" id="pass" autocomplete="off" required style="width:100%"></label>
  <button class="primary">Ouvrir mon budget</button>
@@ -233,4 +239,138 @@ function lockScreen(){
   }catch{msg.textContent='Ouverture impossible. Vérifiez la clé, la connexion et le stockage local.'}
  }
 }
-lockScreen()
+const temporary=new Map()
+function switchMode(empty){
+ if(empty===blank)return dialog.close()
+ if(blank&&(temporary.size||data.entries.length||data.goals.length||data.log.length)&&!confirm('Quitter la version vide et effacer cet essai, documents compris ?'))return
+ location.replace(location.pathname+(empty?'?vide':''))
+}
+function menu(){
+ const open=blank||vaultKey
+ modal('Clair',`<div class="stack">
+ ${btn('private','Mon budget privé','LockKeyhole',blank?'':'active')}
+ ${btn('blank','Version vide','LayoutDashboard',blank?'active':'')}
+ </div>${open?`<hr><div class="stack">${btn('docs','Importer des documents','Upload','primary')}
+ ${pages.map((n,i)=>btn('page:'+i,n,tabs[i],page===i?'active':'')).join('')}
+ ${btn('settings','Mes données','Settings2')}
+ ${blank?'':btn('lock','Verrouiller','LockKeyhole')}</div>`:'<p>Ouvrez un budget pour importer des documents.</p>'}`)
+ dialog.className='drawer'
+}
+const kinds=['Fiche de paie','Ticket de caisse','Relevé bancaire','Autre document']
+const formats={pdf:'application/pdf',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',heic:'image/heic',heif:'image/heif',csv:'text/plain'}
+async function protect(bytes){
+ if(blank)return bytes
+ const iv=crypto.getRandomValues(new Uint8Array(12))
+ return {iv,body:await crypto.subtle.encrypt({name:'AES-GCM',iv},vaultKey,bytes)}
+}
+async function recover(box){
+ return blank?box:crypto.subtle.decrypt({name:'AES-GCM',iv:box.iv},vaultKey,box.body)
+}
+function storePaper(action,id,value){
+ if(blank){
+  if(action==='put')temporary.set(id,value)
+  if(action==='delete')temporary.delete(id)
+  return action==='getAllKeys'?[...temporary.keys()]:temporary.get(id)
+ }
+ return new Promise((resolve,reject)=>{
+  const req=indexedDB.open('clair-pieces-v1',1)
+  req.onupgradeneeded=()=>req.result.createObjectStore('files')
+  req.onerror=()=>reject(req.error)
+  req.onsuccess=()=>{
+   const db=req.result
+   try{
+    const tx=db.transaction('files',action.startsWith('get')?'readonly':'readwrite'),os=tx.objectStore('files')
+    const r=action==='put'?os.put(value,id):action==='getAllKeys'?os.getAllKeys():os[action](id)
+    tx.oncomplete=()=>resolve(r.result)
+    tx.onabort=()=>reject(tx.error)
+   }catch(err){reject(err)}finally{db.close()}
+  }
+ })
+}
+async function addPaper(f,type,month){
+ const ext=f.name.split('.').pop().toLowerCase()
+ if(!Object.hasOwn(formats,ext)||!f.size||f.size>20*1024*1024)throw Error('format ou taille')
+ const meta={name:f.name,type,month,ext,time:Date.now()}
+ const info=await protect(new TextEncoder().encode(JSON.stringify(meta)))
+ const file=await protect(await f.arrayBuffer())
+ await storePaper('put',uid(),{info,file})
+}
+function papers(){
+ modal('Mes documents',`<p class="small">${blank?'Essai sans clé. Utilisez des fichiers fictifs. Tout disparaît au rechargement.':'Documents chiffrés dans ce navigateur uniquement. Gardez les originaux, ils ne figurent pas dans la sauvegarde JSON.'}</p>
+ <div class="fields sp">${select('doctype','Document',options(kinds,kinds[0]))}${field('period','Mois',m,'type="month" min="1900-01" max="2199-12" required')}</div>
+ <label class="pick">${icon('Upload',26)}Importer des documents
+ <small>PDF, photo ou CSV · 20 Mo par fichier</small>
+ <input id="papers" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,.csv"></label>
+ <small>Les montants sont à saisir manuellement.</small>
+ <p role="status" id="feedback"></p><div id="library"></div>`)
+ const input=$('#papers'),feedback=$('#feedback'),list=$('#library'),period=$('[name=period]'),category=$('[name=doctype]')
+ async function refresh(){
+  const entries=[]
+  try{
+   for(const id of await storePaper('getAllKeys')){
+    const box=await storePaper('get',id)
+    if(!box)continue
+    const meta=JSON.parse(new TextDecoder().decode(await recover(box.info)))
+    entries.push({...meta,id})
+   }
+  }catch{list.textContent='Lecture impossible. Vérifiez le stockage du navigateur.';return}
+  entries.sort((a,b)=>b.time-a.time)
+  list.innerHTML=entries.length?'':'<div class="empty">Aucun document importé.</div>'
+  for(const item of entries){
+   const el=document.createElement('section')
+   el.className='paper'
+   el.innerHTML=`<b>${esc(item.name)}</b><br><small>${esc(item.type)} · ${esc(label(item.month))}</small>
+   <div class="row"><button class="soft">Consulter</button><button class="soft">Saisir une opération</button><button class="danger">Supprimer</button></div>`
+   const [view,record,remove]=el.querySelectorAll('button')
+   view.onclick=async()=>{
+    try{
+     const box=await storePaper('get',item.id)
+     const blob=new Blob([await recover(box.file)],{type:formats[item.ext]})
+     const url=URL.createObjectURL(blob)
+     const pane=document.createElement('div')
+     pane.innerHTML=`<p><a download="${esc(item.name)}" href="${url}">Télécharger l’original</a></p>`
+     if(item.ext==='csv'){
+      const pre=document.createElement('pre')
+      pre.style='overflow:auto;max-height:40vh'
+      pre.textContent=await blob.slice(0,50000).text()
+      pane.append(pre)
+     }else if(item.ext==='pdf')pane.innerHTML+=`<iframe title="Document PDF" style="width:100%;height:44vh;border:0" src="${url}"></iframe>`
+     else pane.innerHTML+=`<img style="max-width:100%" alt="Aperçu du document" src="${url}">`
+     view.disabled=true
+     el.append(pane)
+     dialog.addEventListener('close',()=>URL.revokeObjectURL(url),{once:true})
+    }catch{feedback.textContent='Impossible de lire ce document.'}
+   }
+   record.onclick=()=>{
+    goMonth(item.month);edit()
+    const fields=dialog.querySelector('form').elements
+    fields.kind.value=item.type===kinds[0]?'income':'expense'
+    fields.cat.value=['Revenus','Courses'][kinds.indexOf(item.type)]||''
+    fields.name.value=item.type
+    fields.note.value=item.name.slice(0,180)
+    fields.scope.value='one';fields.scope.onchange()
+   }
+   remove.onclick=async()=>{
+    if(!confirm('Supprimer la copie de « '+item.name+' » de Clair ?'))return
+    try{await storePaper('delete',item.id);await refresh()}catch{feedback.textContent='Suppression impossible.'}
+   }
+   list.append(el)
+  }
+ }
+ input.onchange=async()=>{
+  if(!monthOK(period.value)){feedback.textContent='Choisissez un mois valide.';input.value='';return}
+  const files=[...input.files],failed=[],month=period.value,type=category.value
+  input.disabled=true;input.parentElement.classList.add('busy')
+  feedback.textContent='Import en cours…'
+  for(const file of files){
+   try{await addPaper(file,type,month)}catch{failed.push(file.name)}
+  }
+  input.disabled=false;input.value='';input.parentElement.classList.remove('busy')
+  feedback.textContent=(files.length-failed.length)+' sur '+files.length+' importé(s). '+(failed.length?'Vérifiez la taille, le format et l’espace disponible pour '+failed.join(', '):'')
+  await refresh()
+ }
+ refresh()
+}
+window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
+if(blank)render()
+else lockScreen()

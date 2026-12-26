@@ -89,3 +89,11 @@ h1{font-size:24px}h2{font-size:18px}.date button{padding:8px}.date label{padding
 }
 @media(max-width:410px){.date svg.cal,.hideSm{display:none}.hero .row{gap:16px}.hero b{font-size:15px}.date label{font-size:13px}.date button{padding:7px}.fields label{font-size:13px}.primary{font-size:13px}.amount{font-size:31px}}
 
+dialog.drawer{margin:0;height:100dvh;max-height:100dvh;width:min(345px,90vw);border-radius:0 20px 20px 0;padding:24px}
+.drawer .stack{gap:6px}.drawer .stack button{justify-content:flex-start;padding:14px;gap:14px;font-size:16px}
+.drawer hr,.paper{border:0;border-top:1px solid var(--line);margin:14px 0;padding-top:12px}
+.paper{overflow-wrap:anywhere}.paper .row{flex-wrap:wrap;gap:5px;margin-top:8px}
+.pick{display:grid;place-items:center;gap:7px;background:#eff9f5;color:var(--green);border:1px dashed #57a68c;padding:20px;border-radius:14px;cursor:pointer;margin:14px 0}
+.pick:focus-within{outline:2px solid var(--green)}.pick input{position:absolute;width:1px;height:1px;opacity:0}
+.pick small{font-weight:400}.pick.busy{pointer-events:none;opacity:.6}
+@media(max-width:1050px){.bar nav button{padding:9px 6px}.bar,.bar .row{gap:5px}.bar button[data-do=docs] span{display:none}}
