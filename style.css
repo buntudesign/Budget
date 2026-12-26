@@ -117,3 +117,7 @@ dialog.drawer{margin:0;height:100dvh;max-height:100dvh;width:min(345px,90vw);bor
 :root{--nav:#021d37}
 .invite{display:grid;gap:14px}.invite input{min-width:0}.invite code{overflow-wrap:anywhere;user-select:all;font-size:16px}.invite p{margin:0}.invite a{color:var(--green)}
 @media(max-width:1110px){.bar button[data-do=docs] span{display:none}.bar nav button{padding-inline:6px}}
+.verdict{border-radius:14px;padding:14px 16px;margin-top:12px;background:#e6f4ee;color:#114d41;overflow-wrap:anywhere}
+.verdict.bad{background:#ffede9;color:#852e20}.verdict.check{background:#fff3dc;color:#734711}
+.verdict p{margin:5px 0 0}.verdict small{color:inherit;display:block;margin-top:8px}.verdict summary{color:inherit;font-size:14px}
+.schedule{max-height:360px;overflow:auto}#feasible .verdict{margin:0}

@@ -1,8 +1,6 @@
 const $=q=>document.querySelector(q),dialog=$('dialog')
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
-const money=v=>(v/100).toLocaleString('fr-FR',{style:'currency',currency:'EUR'})
 const cents=v=>Math.round(Number(String(v).trim().replace(',','.'))*100)
-const label=m=>{let s=new Date(m+'-15T12:00:00').toLocaleDateString('fr-FR',{month:'long',year:'numeric'});return s[0].toUpperCase()+s.slice(1)}
 const uid=()=>crypto.randomUUID?.()||Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-"),now=()=>new Date().toISOString(),today=()=>{let d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')}
 const icon=(k,n=18)=>`<svg class="${k==='CalendarDays'?'cal':''}" width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[k]||icons.ReceiptText}</svg>`
 const btn=(a,t,i='',cls='',alt='')=>`<button type="button" data-do="${esc(a)}" class="${cls}" ${alt?'aria-label="'+esc(alt)+'" title="'+esc(alt)+'"':''}>${i?icon(i):''}${t}</button>`
@@ -42,12 +40,12 @@ function goal(g,i){
  return `<button class="line" data-do="goal:${i}"><span class="badge">${icon(/voiture|auto/i.test(g.name)?'Car':'Target',22)}</span><span class="grow"><b>${esc(g.name)}</b><small>Objectif · ${label(g.due)}</small></span>${icon('Pencil',16)}</button><div class="track"><div style="width:${pct}%"></div></div><div class="pair small"><span>${money(g.saved)} sur ${money(g.cost)}</span><b class="pos">${pct} %</b></div>`
 }
 function overview(t){
- let g=data.goals[0],p=project(data,m),bills=rows.filter(e=>e.kind==='expense'&&e.actual==null)
+ let g=data.goals.length,p=project(data,m),bills=rows.filter(e=>e.kind==='expense'&&e.actual==null)
  return `<div class="grid"><div class="stack"><section class="hero">${scene}<small>Reste prévisionnel du mois</small><div class="amount">${money(t.balance)}</div><div class="row">${[['Revenus',t.income,'ArrowDownLeft'],['Dépenses',t.expense,'ArrowUpRight']].map(([n,v,k],i)=>`<div class="row"><span class="dot ${i?'out':''}">${icon(k)}</span><div><small>${n}</small><b>${money(v)}</b></div></div>`).join('')}</div></section>
  <section class="card"><div class="pair"><h2>À venir · ${bills.length}</h2>${btn('page:1','Voir le journal','ArrowRight','link')}</div><small>Cochez pour passer du prévu au réel.</small><div class="list upcoming">${bills.length?list(bills):'<div class="empty">Aucune dépense en attente.</div>'}</div></section></div>
- <div class="stack">${insights(t)}${breakdown(t)}
- <section class="card"><div class="pair"><h2>${g?'Projet d’épargne':'Projets d’épargne'}</h2>${btn('page:3','Voir les projets','','link')}</div>${g?goal(g,0):'<p>Définissez une cible et une date pour calculer votre effort mensuel.</p>'}
- ${g?`<div class="tip sp">${icon('Lightbulb')} ${p.empty?'Complétez les revenus pour affiner la projection.':p.plan[0].target?'À réserver ce mois pour vos projets · <b>'+money(p.plan[0].target)+'</b>':'Objectifs atteints.'}</div>`:btn('goal','Créer un projet','Plus','soft sp')}</section></div></div>`
+ <div class="stack">${insights(t)}
+ ${g?`<section class="card"><div class="pair"><h2>Projets</h2>${btn('page:3','Voir les projets','','link')}</div>${verdictBox(p.verdict,true)}</section>`:''}
+ ${t.expense?breakdown(t):''}</div></div>`
 }
 
 function filtered(){
@@ -66,20 +64,30 @@ function forecast(){
  <div class="plot">${series.map(t=>`<button title="${label(t.date)} • ${money(t.balance)}" data-do="open:${t.date}"><span class="${t.balance<0?'loss':''}" style="height:${2+85*Math.abs(t.balance)/top}%"></span>${label(t.date).slice(0,3)}</button>`).join('')}</div>
  <div class="table"><table><thead><tr><th>Mois</th><th>Revenus</th><th>Dépenses</th><th>Reste</th><th>Après réserve</th></tr></thead><tbody>${series.map(t=>`<tr><td>${btn('open:'+t.date,label(t.date),'','link')}</td><td>${money(t.income)}</td><td>${money(t.expense)}</td><td class="${t.balance<0?'neg':'pos'}"><b>${money(t.balance)}</b></td><td>${money(t.balance-data.reserve)}</td></tr>`).join('')}</tbody></table></div></section>`
 }
+function verdictBox(v,brief=false){
+ const w=v.worst
+ const caveat=w?.estimated?'Estimation au rythme moyen des mois renseignés.':v.note
+ return `<div class="verdict ${v.status}"><strong>${v.title}</strong><p>${v.text}</p>
+ ${caveat&&v.status!=='check'?`<small>${caveat}</small>`:''}
+ ${!brief&&w?`<details><summary>Comment MAP calcule ce résultat</summary>
+ <p>Échéance analysée · ${label(w.date)} — ${esc(w.names.join(', '))}</p>
+ <p>À financer d’ici là, épargne acquise déduite · <b>${money(w.due)}</b><br>Marge cumulée après dépenses et réserve · <b>${money(w.funds)}</b></p>
+ <small>Calcul à partir de ${label(m).toLowerCase()}, sans solde bancaire initial ni baisse de dépenses supposée. Les projets se partagent la même marge. ${v.past?'Les échéances passées sont reportées au mois sélectionné.':''}
+ ${w.estimated?'Après le dernier revenu saisi, MAP prolonge la marge moyenne de '+money(v.average)+' par mois et tient compte des charges plus élevées déjà prévues.':''}
+ ${v.note||''}</small></details>`:''}</div>`
+}
 function projects(){
  const p=project(data,m),active=data.goals.some(g=>g.saved<g.cost)
- return `<div class="grid"><div class="stack"><section class="card"><div class="pair"><h2>Plan d’épargne</h2>${btn('reserve','Réserve','Settings2','soft')}</div>
- <p class="small">Marge de sécurité mensuelle · ${money(data.reserve)}</p>
- ${!active?'<p>Créez un projet ou actualisez votre épargne pour obtenir un plan.</p>':`
- <p>Pour vos projets en cours, visez <b>${money(p.plan[0].target)}</b> en ${label(m).toLowerCase()}. Après réserve, la marge prévue est de <b>${money(p.plan[0].available)}</b>.</p>
- ${p.empty?'<p class="neg">Certains mois n’ont aucun revenu renseigné. Projection à compléter.</p>':''}
- <div class="tip sp"><h3>${icon('Lightbulb')} Pistes pour financer vos projets</h3>
- ${p.cuts.size?`<p>Réductions possibles sur toute la période, dans la limite de 25 % des dépenses ajustables encore prévues chaque mois.</p>${[...p.cuts].map(([n,v])=>`<div class="pair sp"><span>${esc(n)}</span><b>− ${money(v)}</b></div>`).join('')}`:'<p>Aucune baisse proposée sur les postes ajustables.</p>'}
- <p>${p.missing?'Il manque encore jusqu’à <b>'+money(p.missing)+'</b> en '+label(p.peakMonth).toLowerCase()+'. Essayez une date plus lointaine ou un objectif moins élevé.':p.empty?'Vérifiez les revenus avant de retenir cet objectif.':'Le projet tient dans la projection avec ces hypothèses.'}</p>
- </div>
- <details open><summary>Calendrier des efforts</summary><div class="table"><table><tr><th>Mois</th><th>Disponible</th><th>À épargner</th><th>Réductions possibles</th><th>Manque cumulé¹</th></tr>${p.plan.map(x=>`<tr><td>${label(x.date)}</td><td>${money(x.available)}</td><td>${money(x.target)}</td><td>${x.monthly.map(([k,v])=>esc(k)+" − "+money(v)).join("<br>")||"—"}</td><td>${money(x.need)}</td></tr>`).join('')}</table></div></details>
- <p class="small">¹ Après réductions simulées et report des excédents depuis le mois sélectionné. Les montants restants sont répartis jusqu’aux échéances incluses. Un projet en retard est compté ce mois. Aucun changement automatique du journal.</p>`}
- </section></div><section class="card"><h2>Mes objectifs</h2>${data.goals.map(goal).join('')||'<p class="small">Exemple · acheter une voiture.</p>'}<p class="small">Actualisez l’épargne déjà constituée en touchant le projet. Ne la déduisez pas deux fois du budget.</p></section></div>`
+ const sorted=data.goals.map((g,i)=>({g,i})).sort((a,b)=>Number(a.g.saved>=a.g.cost)-Number(b.g.saved>=b.g.cost)||a.g.due.localeCompare(b.g.due))
+ return `<div class="grid"><section class="card"><div class="pair"><h2>Faisabilité</h2>${btn('reserve','Réserve','Settings2','soft')}</div>
+ ${data.goals.length?verdictBox(p.verdict):'<p>Ajoutez un objectif pour voir si votre budget le permet.</p>'}
+ ${active?`<p>Ce mois-ci, après réserve de ${money(data.reserve)} · <b>${money(p.plan[0].available)}</b></p>
+ ${p.verdict.status==='bad'?'<p>Essayez un montant plus bas ou une échéance plus lointaine en ouvrant le projet.</p>':''}
+ <details><summary>Calendrier d’épargne</summary>
+ <small>Rythme régulier indicatif. Ce tableau utilise uniquement les montants saisis, sans prolonger les revenus manquants.</small>
+ <div class="table schedule"><table><tr><th>Mois</th><th>Marge</th><th>Cible</th></tr>${p.plan.map(x=>`<tr><td>${label(x.date)}</td><td>${x.income?money(x.available):'À vérifier'}</td><td>${money(x.target)}</td></tr>`).join('')}</table></div></details>
+ ${p.cuts.size?`<details><summary>Simuler des économies</summary><p>Pour suivre le rythme régulier, voici les baisses cumulées simulées sur la période, limitées à 25 % des dépenses ajustables non payées. Elles ne modifient ni le journal ni le verdict.</p>${[...p.cuts].map(([n,v])=>`<div class="pair sp"><span>${esc(n)}</span><b>− ${money(v)}</b></div>`).join('')}</details>`:''}`:''}
+ </section><section class="card"><h2>Mes objectifs</h2>${sorted.map(({g,i})=>goal(g,i)).join('')||'<p class="small">Exemple · acheter une voiture.</p>'}</section></div>`
 }
 function historyView(){
  return `<section class="card"><h2>Historique des modifications</h2><p class="small">Toutes les modifications de ce budget sur cet appareil, de la plus récente à la plus ancienne.</p>${data.log.map(h=>`<div class="line"><span class="badge">${icon('History')}</span><div class="grow">${esc(h.text)}<small>${esc(new Date(h.date).toLocaleString('fr-FR'))}</small></div></div>`).join('')||'<div class="empty">Chaque ajout ou correction sera consigné ici.</div>'}</section>`
@@ -141,11 +149,27 @@ function edit(e){
 }
 
 function goalEdit(g){
- modal(g?'Actualiser le projet':'Nouveau projet',field('name','Projet',g?.name,'required maxlength="75" placeholder="Ex. Nouvelle voiture"','full')+amount('cost','Objectif',g?.cost)+amount('saved','Déjà épargné',g?.saved||0)+field('due','Échéance',g?.due||shift(m,11),'type="month" required min="1900-01" max="2199-12"','full'),x=>{
- if(!cents(x.cost)||!x.name.trim())return alert('Indiquez un projet et un coût positif.')
- const updated={id:g?.id||uid(),name:x.name.trim(),cost:cents(x.cost),saved:cents(x.saved),due:x.due}
- change('Projet · '+updated.name+' · '+money(updated.saved)+' sur '+money(updated.cost),d=>{if(g)d.goals[d.goals.findIndex(a=>a.id===g.id)]=updated;else d.goals.push(updated)})
+ function evaluate(f){
+  const x=Object.fromEntries(new FormData(f))
+  if(!monthOK(x.due)||!cents(x.cost)||!Number.isFinite(cents(x.saved))||!f.checkValidity())return null
+  const updated={id:g?.id||uid(),name:x.name.trim(),cost:cents(x.cost),saved:cents(x.saved),due:x.due}
+  const goals=g?data.goals.map(a=>a.id===g.id?updated:a):[...data.goals,updated]
+  const verdict=project({...data,goals},m).verdict
+  return {updated,goals,verdict}
+ }
+ modal(g?'Actualiser le projet':'Nouveau projet',field('name','Projet',g?.name,'required maxlength="75" placeholder="Ex. Nouvelle voiture"','full')+amount('cost','Objectif',g?.cost)+amount('saved','Déjà épargné',g?.saved||0)+field('due','Échéance',g?.due||shift(m,11),'type="month" required min="1900-01" max="2199-12"','full')+'<div class="full" role="status" id="feasible"></div>',()=>{
+  const result=evaluate(f)
+  if(!result?.updated.name)return alert('Indiquez un projet et un coût positif.')
+  const {updated,goals,verdict}=result
+  if(verdict.status==='bad'&&!confirm(verdict.title+'. '+verdict.text+' Conserver cet objectif malgré tout ?'))return
+  change('Projet · '+updated.name+' · '+money(updated.saved)+' sur '+money(updated.cost),d=>{d.goals=goals})
  },g?btn('delgoal:'+data.goals.indexOf(g),'Retirer','Trash2','danger'):'')
+ const f=$('form')
+ function refresh(){
+  const result=evaluate(f)
+  $('#feasible').innerHTML=result?verdictBox(result.verdict,true):'<small>Renseignez le projet, le montant et la date pour tester votre budget.</small>'
+ }
+ if(f.querySelector){f.oninput=refresh;refresh()}
 }
 function settings(){
  modal('Mes données',`${blank?'':btn('lock','Verrouiller','','soft')}<p>${blank?'Essai temporaire. Tout sera effacé en quittant ou en rechargeant cette page.':'Budget personnel chiffré dans ce navigateur.'} Les changements restent sur cet appareil. Sauvegardez-le avant de changer d’appareil ou de supprimer les données du site.</p>
@@ -509,6 +533,11 @@ function answer(q,t){
  const spend=t.rows.filter(e=>e.kind==='expense')
  const reductions=[...t.flex].sort((a,b)=>b[1]-a[1]).slice(0,3)
  const advice=reductions.length?'Si vous réduisez de 10 % les dépenses ajustables non payées de ces postes, vous économisez environ '+money(Math.round(reductions.reduce((sum,e)=>sum+e[1],0)*.1))+' · '+reductions.map(e=>e[0]).join(', ')+'.':'Aucune dépense ajustable en attente. Vérifiez les abonnements et marquez les dépenses modulables dans le journal.'
+ if(/projet|objectif|financ|realisable/.test(s)){
+  if(!data.goals.length)return 'Ajoutez un objectif dans Projets pour vérifier votre capacité à le financer.'
+  const v=project(data,m).verdict
+  return [v.title,v.text,v.note].filter(Boolean).join(' ')
+ }
  if(!t.rows.length)return 'Aucune opération en '+label(m)+'. Ajoutez vos revenus et dépenses dans le journal.'
  if(/amex|american express/.test(s)){
   const c=t.rows.find(isCard)
@@ -532,7 +561,7 @@ function answer(q,t){
 function chat(){
  const t=totals(data,m)
  modal('Discuter avec MAP',`<small>${label(m)} · Réponses automatiques locales à partir du journal, sans connexion bancaire.</small>
- <div id="thread" role="log"></div><div class="prompts">${['Pourquoi ce solde ?','Reste à payer ?','Comment économiser ?','Amex'].map(q=>'<button class="soft" type="button">'+q+'</button>').join('')}</div>
+ <div id="thread" role="log"></div><div class="prompts">${['Pourquoi ce solde ?','Reste à payer ?','Comment économiser ?','Mes projets','Amex'].map(q=>'<button class="soft" type="button">'+q+'</button>').join('')}</div>
  <form id="ask" class="row"><input aria-label="Question" required placeholder="Posez votre question…" maxlength="300"><button class="primary">Envoyer</button></form>`)
  const log=$('#thread'),input=$('#ask input')
  function ask(q){

@@ -89,3 +89,28 @@ vm.runInNewContext(['icons.js','engine.js','vault.js','app.js'].map(read).join('
  assert($('main').innerHTML.includes('Lecture seule'))
  console.log('OK · invitation, confidentialité, mauvais code et lecture seule')
 })()`,{...context,atob,btoa})
+vm.runInNewContext(read('engine.js')+`
+const m='2030-01',feb=shift(m,1)
+const db={reserve:1000,entries:[{id:'salary',kind:'income',plan:50000,start:m,step:1},{id:'rent',kind:'expense',plan:39000,start:m,step:1}],goals:[]}
+const check=()=>project(db,m).verdict
+const a={name:'A',saved:5000,cost:25000,due:feb}
+db.goals.push(a)
+assert.equal(check().status,'ok')
+db.goals.push({...a,name:'B'})
+assert.equal(check().worst.gap,20000)
+assert.equal(check().status,'bad')
+db.goals.pop()
+a.due=m
+assert.equal(check().worst.gap,10000)
+a.saved=a.cost
+assert.equal(check().status,'done')
+a.saved=0;a.due='2034-12'
+db.entries.forEach(e=>e.end=feb)
+assert.equal(check().status,'check')
+a.cost=100000000
+assert.equal(check().status,'bad')
+assert.equal(check().worst.gap,99400000)
+db.entries=[]
+assert.equal(check().status,'check')
+console.log('OK · échéances, épargne, réserve, cumul des projets et mois manquants')
+`,{assert,console})

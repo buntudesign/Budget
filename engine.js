@@ -1,3 +1,5 @@
+const money=v=>(v/100).toLocaleString('fr-FR',{style:'currency',currency:'EUR'})
+const label=m=>{let s=new Date(m+'-15T12:00:00').toLocaleDateString('fr-FR',{month:'long',year:'numeric'});return s[0].toUpperCase()+s.slice(1)}
 // All amounts are integer cents. Periods are local calendar months.
 const monthOK=m=>typeof m==='string' && /^(19|20|21)\d\d-(0[1-9]|1[012])$/.test(m)
 function shift(m,n){
@@ -91,9 +93,9 @@ function project(db,m){
    }
   }
   if(need>0&&(!plan.length||need>Math.max(...plan.map(p=>p.need))))peakMonth=date
-  plan.push({monthly,date,target,available,need,empty:!t.income})
+  plan.push({income:t.income,monthly,date,target,available,need,empty:!t.income})
  }
- return {plan,cuts,gap,peakMonth,missing:Math.max(...plan.map(p=>p.need)),empty:plan.some(p=>p.empty)}
+ return {verdict:outlook(db,m,plan),plan,cuts,gap,peakMonth,missing:Math.max(...plan.map(p=>p.need)),empty:plan.some(p=>p.empty)}
 }
 function validate(d){
  const money=v=>Number.isSafeInteger(v)&&v>=0&&v<=1e11
@@ -107,4 +109,41 @@ function validate(d){
  for(const [month,c] of Object.entries(d.cards||{}))if(!monthOK(month)||!name(c.id)||!Array.isArray(c.ids)||!c.ids.every(name))throw Error('Carte invalide')
  for(const [month,v] of Object.entries(d.openings||{}))if(!monthOK(month)||!money(Math.abs(v))||typeof v!=='number')throw Error('Solde invalide')
  return d
+}
+// Test the money actually due at each deadline, independently of the ideal monthly pace.
+function outlook(db,start,plan){
+ const goals=db.goals.filter(g=>g.saved<g.cost)
+ if(!goals.length)return {status:'done',title:'Objectifs atteints',text:'Tous les projets sont financés.'}
+ const last=plan.findLastIndex(x=>x.income>0)
+ const unknown=plan.findIndex(x=>!x.income)
+ const note=unknown<0?'':'Revenus à vérifier dès '+label(plan[unknown].date).toLowerCase()+'.'
+ if(last<0)return {status:'check',title:'Revenus à renseigner',text:'Aucun revenu sur la période. Ajoutez vos revenus pour évaluer ce projet.'}
+ const average=Math.floor(plan.slice(0,last+1).reduce((sum,x)=>sum+x.available,0)/(last+1))
+ const averageIncome=Math.floor(plan.slice(0,last+1).reduce((sum,r)=>sum+r.income,0)/(last+1))
+ const past=goals.some(g=>g.due<start)
+ let funds=0,due=0,worst=null,low=null
+ for(const [i,x] of plan.entries()){
+  // For an uncovered tail, compare against the observed net pace, respecting larger scheduled charges.
+  const projected=i>last?Math.min(average,averageIncome+x.available):x.available
+  funds+=projected
+  const group=goals.filter(g=>(g.due<start?start:g.due)===x.date)
+  for(const g of group)due+=g.cost-g.saved
+  const gap=due-funds
+  if(group.length&&(!worst||gap>worst.gap))worst={gap,due,funds,date:x.date,months:i+1,names:group.map(g=>g.name),estimated:i>last}
+  if(gap>0&&(!low||gap>low.gap))low={date:x.date,gap}
+ }
+ const multi=goals.length>1
+ const who=multi?'Ensemble des projets':'Projet'
+ const details={worst,note,average,low,past}
+ if(worst.gap>0&&unknown>=0&&unknown<last&&unknown<worst.months&&worst.due<=averageIncome*worst.months)return {...details,status:'check',title:'Prévision incomplète',text:note+' Avec les montants saisis, il manquerait '+money(worst.gap)+'.'}
+ if(worst.gap>0){
+  const extra=Math.ceil(worst.gap/worst.months)
+  return {...details,status:'bad',title:who+' hors budget à ce rythme',
+   text:'Il manquerait '+money(worst.gap)+' en '+label(worst.date).toLowerCase()+', soit '+money(extra)+' de plus à dégager par mois en moyenne.'}
+ }
+ if(past)return {...details,status:'check',title:'Échéance dépassée',text:'Actualisez la date ou l’épargne déjà constituée.'}
+ if(unknown>=0)return {...details,status:'check',title:'Prévision incomplète',text:note+' La faisabilité reste à confirmer.'}
+ if(plan.every(x=>x.income===x.available+db.reserve))return {...details,status:'check',title:'Dépenses à vérifier',text:'Aucune dépense saisie. Ajoutez vos charges avant de valider la faisabilité.'}
+ if(low)return {...details,status:'check',title:'Trésorerie à surveiller',text:'Les échéances sont couvertes, mais il manquerait '+money(low.gap)+' en '+label(low.date).toLowerCase()+' avant les prochaines rentrées.'}
+ return {...details,status:'ok',title:multi?'Projets réalisables':'Projet réalisable',text:'Les marges prévues couvrent '+(multi?'toutes les échéances.':'l’objectif à la date choisie.')}
 }
