@@ -49,3 +49,26 @@ vm.runInNewContext(['icons.js','engine.js','vault.js','app.js'].map(read).join('
  assert.equal(new TextDecoder().decode(await recover(box)),'test')
  console.log('OK · chiffrement des documents')
 })()`,{...context})
+vm.runInNewContext(['icons.js','engine.js','vault.js','app.js'].map(read).join('\n')+`
+const feb='2030-02', d=fresh()
+for(const [id,kind,plan] of [['Amex','expense',100000],['Subscription','expense',500],['Train','detail',2500],['Credit','expense',12345]]){
+ d.entries.push({id,name:id,kind,cat:'Test',plan,step:1,start:'2030-01'})
+}
+d.cards={[feb]:{id:'Amex',ids:['Subscription','Train']}}
+d.openings={[feb]:10000}
+m=feb;data=d
+assert.equal(totals(d,feb).expense,15345)
+assert.equal(totals(d,'2030-03').expense,112845)
+assert.equal(diagnosis(totals(d,feb)).end,-5345)
+const credit=rawItems(d,m).find(e=>e.id==='Credit')
+d.entries.push(monthLine(credit,{actual:credit.plan}))
+assert.equal(totals(d,m).paid,-12345)
+assert.equal(diagnosis(totals(d,m)).due,3000)
+assert.equal(totals(d,'2030-03').paid,0)
+assert(answer('Amex',totals(d,m)).includes('Train'))
+assert(answer('Pourquoi ce solde ?',totals(d,m)).includes('négatif'))
+d.entries.push(monthLine(credit,{actual:null}))
+assert.equal(totals(d,m).paid,0)
+validate(d)
+console.log('OK · carte, pointage, alertes et bilan')
+`,{...context})

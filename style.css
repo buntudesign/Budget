@@ -97,3 +97,19 @@ dialog.drawer{margin:0;height:100dvh;max-height:100dvh;width:min(345px,90vw);bor
 .pick:focus-within{outline:2px solid var(--green)}.pick input{position:absolute;width:1px;height:1px;opacity:0}
 .pick small{font-weight:400}.pick.busy{pointer-events:none;opacity:.6}
 @media(max-width:1050px){.bar nav button{padding:9px 6px}.bar,.bar .row{gap:5px}.bar button[data-do=docs] span{display:none}}
+.point{display:flex;align-items:center;gap:7px;border-bottom:1px solid var(--line)}
+.point .line{flex:1;min-width:0;border:0}
+.tick{border:2px solid #819b96;padding:5px;color:#59716e;border-radius:10px}
+.tick.paid{background:var(--green);border-color:var(--green);color:white}
+.upcoming{max-height:430px;overflow:auto}
+#selection{overflow-wrap:anywhere;font-weight:600;margin:10px 0}
+#submitDocs{width:100%;margin-bottom:10px}button:disabled{opacity:.5;cursor:default}
+.choices{max-height:34dvh;overflow:auto;margin:10px 0}
+.choice:not([hidden]){display:grid;grid-template-columns:1fr 100px;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.choice input[type=checkbox]{flex-shrink:0}.choice small{display:block;font-weight:400}.choice span{overflow-wrap:anywhere}
+#sum{font-size:20px}#findBill{margin-top:12px;width:100%}
+#thread{max-height:43dvh;overflow:auto;white-space:pre-line;overflow-wrap:anywhere}
+.question{text-align:right;font-weight:600;padding:6px}
+.prompts{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}.prompts button{padding:7px;font-size:13px}
+#ask input{flex:1}
+@media(max-width:500px){.point .badge{display:none}.point .line{gap:5px}.choice:not([hidden]){grid-template-columns:1fr 84px}}

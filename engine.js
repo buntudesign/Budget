@@ -5,7 +5,8 @@ function shift(m,n){
  return (y+Math.floor(i/12))+'-'+String((i%12+12)%12+1).padStart(2,'0')
 }
 function distance(a,b){return (+b.slice(0,4)-a.slice(0,4))*12+(+b.slice(5)-a.slice(5))}
-function items(db,m){
+const isCard=e=>e.kind==='expense'&&/american[ -]*express|\bamex\b/i.test(e.name)
+function rawItems(db,m){
  const found=new Map()
  for(const e of db.entries){
   const n=distance(e.start,m)
@@ -13,6 +14,22 @@ function items(db,m){
   found.set(e.id,e)
  }
  return [...found.values()].filter(e=>!e.deleted).map(e=>({...e,value:e.actual??e.plan}))
+}
+function items(db,m){
+ const all=rawItems(db,m),bundle=db.cards?.[m]
+ const card=bundle&&all.find(e=>e.id===bundle.id&&isCard(e))
+ if(card){
+  const picked=new Set(bundle.ids)
+  card.plan=0
+  for(const e of all)if(picked.has(e.id)&&!isCard(e)&&['expense','detail'].includes(e.kind)){
+   card.plan+=e.value
+   e.included=true
+   e.kind='detail'
+  }
+  card.value=card.actual??card.plan
+  card.composed=true
+ }
+ return all
 }
 function totals(db,m){
  const rows=items(db,m)
@@ -87,5 +104,7 @@ function validate(d){
  }
  for(const g of d.goals)if(!name(g.name)||!name(g.id)||!monthOK(g.due)||!money(g.cost)||!money(g.saved)||!g.cost)throw Error('Projet invalide')
  for(const h of d.log)if(!name(h.text)||!name(h.date))throw Error('Historique invalide')
+ for(const [month,c] of Object.entries(d.cards||{}))if(!monthOK(month)||!name(c.id)||!Array.isArray(c.ids)||!c.ids.every(name))throw Error('Carte invalide')
+ for(const [month,v] of Object.entries(d.openings||{}))if(!monthOK(month)||!money(Math.abs(v))||typeof v!=='number')throw Error('Solde invalide')
  return d
 }
