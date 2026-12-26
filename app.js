@@ -237,7 +237,7 @@ document.addEventListener('click',e=>{
  }
 })
 window.addEventListener('storage',e=>{if(!blank&&(e.key===key||e.key===null))location.reload()})
-if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').catch(()=>toast('Mode hors connexion indisponible'))
+if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>toast('Mode hors connexion indisponible'))
 let vaultKey=null,previous=null
 async function persist(db){
  if(blank){validate(db);return}
