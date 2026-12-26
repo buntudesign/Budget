@@ -34,7 +34,7 @@ vm.runInNewContext(['icons.js','engine.js','vault.js','app.js'].map(read).join('
  assert(blank);assert.equal(data.entries.length,0);menu();papers()
  const f={name:'test.pdf',size:3,arrayBuffer:async()=>new Uint8Array([1,2,3]).buffer}
  for(const kind of kinds)await addPaper(f,kind,m)
- assert.equal(temporary.size,4)
+ assert.equal(temporary.size,kinds.length)
  await assert.rejects(addPaper({...f,name:'a.html'},kinds[0],m))
  await assert.rejects(addPaper({...f,size:25000000},kinds[0],m))
  await persist(data)
@@ -144,3 +144,23 @@ vm.runInNewContext(`
  console.log('OK · rafraîchissement, activation et échec réseau')
 })()
 `,Object.assign(context,{EventTarget,Event,setImmediate}))
+vm.runInNewContext(`
+const receiptText='Ticket de caisse 21/12/2026\\n*POMME 2 * 1,70 3,40\\nKIWI 0,95\\nTotal 4,35 €\\nTVA 0,24'
+const receipt=readReceipt(receiptText)
+assert.equal(detectType(receiptText),'Ticket de caisse')
+assert.equal(ticketSum(receipt.rows),435)
+assert.equal(receipt.total,435)
+assert.equal(receipt.rows[0][1],2)
+assert.equal(readDate('le 4 décembre 2026','2027-01'),'2026-12-04')
+const payText='Bulletin de salaire\\nNet à payer avant impôt 2 300,00\\nNet payé 2 100,15'
+assert.equal(operations(payText,detectType(payText),m)[0].value,210015)
+const invoiceText='EDF\\nFacture\\nTotal TTC 120,12'
+assert.equal(operations(invoiceText,detectType(invoiceText),m)[0].cat,'Logement et énergie')
+const bankText='Date;Libellé;Débit;Crédit\\n02/01/2027;Magasin;21,95;\\n03/01/2027;Salaire;;1500,00'
+const account=operations(bankText,detectType(bankText),m)
+assert.equal(account[0].kind,'expense')
+assert.equal(account[1].kind,'income')
+assert.equal(account[1].value,150000)
+assert.equal(operations('02/01/2027 PRLV TEST 41,50',kinds[2],m)[0].unknown,true)
+console.log('OK · ticket, paie, facture et relevé bancaire')
+`,context)

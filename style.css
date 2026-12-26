@@ -124,5 +124,28 @@ dialog.drawer{margin:0;height:100dvh;max-height:100dvh;width:min(345px,90vw);bor
 .food{display:grid;grid-template-columns:minmax(0,1fr) 15% 21% 20%;gap:5px;align-items:center;padding:9px 0;font-size:13px;border-bottom:1px solid #e0eae7;overflow-wrap:anywhere}
 .food[hidden]{display:none}.food input{width:100%;min-width:0;padding:9px 3px;text-align:center;font-size:15px}.food output{text-align:right;font-weight:600}.food small{display:block;font-size:11px}
 #foodList{max-height:37dvh;overflow:auto;margin-bottom:12px}
-#ticketText{width:100%;border:1px solid #b5cdcb;border-radius:10px;padding:10px;font-size:16px}
-#ticketError{color:#a53824}dialog summary{cursor:pointer;padding:14px 0;border-bottom:1px solid #e0eae7}
+dialog summary{cursor:pointer;padding:14px 0;border-bottom:1px solid #e0eae7}
+html,body{overscroll-behavior-y:contain}
+#pullMap{position:fixed;top:calc(env(safe-area-inset-top,0px) - 36px);left:50%;border:1px solid var(--line);border-radius:24px;padding:10px 15px;white-space:nowrap;z-index:90;background:var(--nav);color:white;pointer-events:none;box-shadow:0 6px 22px #12293132;font-size:14px}
+.sourceText{white-space:pre-wrap;overflow-wrap:anywhere;max-height:28vh;overflow:auto;background:#f4f7f6;padding:10px;font-size:13px}
+.scanLine{display:grid;grid-template-columns:minmax(0,1fr) 12% 18% 18% 26px;gap:4px;align-items:center;font-size:12px;padding:4px 0}
+.scanLine input{width:100%;font-size:14px;padding:8px 3px}
+.scanLine button{padding:4px;font-size:18px;color:var(--red)}
+.scanOp{padding:12px 0;border-top:1px solid var(--line)}
+.includePay{display:flex;align-items:center;margin:10px 0;gap:8px}
+.includePay input{width:18px;height:18px;accent-color:var(--green)}
+#docLines{max-height:43dvh;overflow:auto;margin:8px 0;overscroll-behavior:contain}
+#reviewMessage{position:sticky;bottom:0;background:white}
+#reading,#selection{overflow-wrap:anywhere}
+.reviewBar{position:sticky;bottom:-1px;background:white;padding:8px 0;border-top:1px solid var(--line);z-index:2}
+.reviewBar .actions{margin-top:0;justify-content:space-between}
+.reviewBar button{font-size:13px;padding:10px 7px}
+.reviewBar p:empty{display:none}
+@media(max-width:550px){
+ #review .scanLine{grid-template-columns:16% 1fr 1fr 28px;gap:6px;border-bottom:1px solid var(--line);padding:7px 0}
+ .scanLine [name=article]{grid-column:1/-1;font-weight:600}
+ .scanLine b:first-child{display:none}
+ #review input,#review select{font-size:16px}
+ #docLines{max-height:34dvh}
+}
+.reviewBar #ticketSum{font-size:13px;font-weight:650;margin:0 0 6px}

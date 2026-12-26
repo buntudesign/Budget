@@ -200,7 +200,6 @@ document.addEventListener('click',e=>{
  case 'invite':invite();break
  case 'basket':basket();break
  case 'tickets':ticketBook();break
- case 'newTicket':newTicket();break
  case 'editCost':edit(entry);break
  case 'refresh':refreshMap();break
  case 'menu':menu();break
@@ -297,7 +296,6 @@ function switchMode(empty){
 function menu(){
  const open=blank||vaultKey
  modal('MAP',`<div class="stack">
- ${btn('refresh','<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10a9 9 0 1 0-2 8M21 4v6h-6"/></svg>Rafraîchir l’application','','soft')}
  ${btn('private','Mon budget privé','LockKeyhole',blank?'':'active')}
  ${btn('blank','Version vide','LayoutDashboard',blank?'active':'')}
  </div>${open?`<hr><div class="stack">${btn('docs','Importer des documents','Upload','primary')}
@@ -309,8 +307,8 @@ function menu(){
  ${blank?'':btn('lock','Verrouiller','LockKeyhole')}</div>`:'<p>Ouvrez un budget pour importer des documents.</p>'}`)
  dialog.className='drawer'
 }
-const kinds=['Fiche de paie','Ticket de caisse','Relevé bancaire','Autre document']
-const formats={pdf:'application/pdf',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',heic:'image/heic',heif:'image/heif',csv:'text/plain'}
+const kinds=['Fiche de paie','Ticket de caisse','Relevé bancaire','Facture','Autre document']
+const formats={pdf:'application/pdf',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',heic:'image/heic',heif:'image/heif',csv:'text/plain',txt:'text/plain',tsv:'text/plain',bmp:'image/bmp',avif:'image/avif'}
 async function protect(bytes){
  if(blank)return bytes
  const iv=crypto.getRandomValues(new Uint8Array(12))
@@ -346,16 +344,17 @@ async function addPaper(f,type,month){
  const meta={name:f.name,type,month,ext,time:Date.now()}
  const info=await protect(new TextEncoder().encode(JSON.stringify(meta)))
  const file=await protect(await f.arrayBuffer())
- await storePaper('put',uid(),{info,file})
+ const id=uid()
+ await storePaper('put',id,{info,file})
+ return {...meta,id}
 }
 function papers(){
  modal('Mes documents',`<p class="small">${blank?'Essai sans clé. Utilisez des fichiers fictifs. Tout disparaît au rechargement.':'Documents chiffrés dans ce navigateur uniquement. Gardez les originaux, ils ne figurent pas dans la sauvegarde JSON.'}</p>
- <div class="fields sp">${select('doctype','Document',options(kinds,kinds[0]))}${field('period','Mois',m,'type="month" min="1900-01" max="2199-12" required')}</div>
+ <div class="fields sp">${select('doctype','Document',options(['Automatique',...kinds],'Automatique'))}${field('period','Mois',m,'type="month" min="1900-01" max="2199-12" required')}</div>
  <label class="pick">${icon('Upload',26)}Choisir des fichiers
- <small>PDF, photo ou CSV · 20 Mo par fichier</small>
- <input id="papers" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,.csv"></label>
- <div id="selection"></div><button id="submitDocs" class="primary" type="button" disabled>Confirmer l’import</button>
- <small>Enregistrement local. Pour extraire les articles d’un CSV ou d’un texte, utilisez Courses.</small>${btn('newTicket','Importer les articles d’un ticket','ShoppingCart','soft')}
+ <small>Photo, PDF, CSV ou texte · 20 Mo par fichier</small>
+ <input id="papers" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,.avif,.bmp,.txt,.csv,.tsv"></label>
+ <div id="selection"></div><button id="submitDocs" class="primary" type="button" disabled>Importer et extraire</button><p class="small">Lecture sur cet appareil. Vérifiez les résultats avant de les intégrer au budget.</p>
  <p role="status" id="feedback"></p><div id="library"></div>`)
  const input=$('#papers'),feedback=$('#feedback'),list=$('#library'),period=$('[name=period]'),category=$('[name=doctype]')
  async function refresh(){
@@ -374,7 +373,7 @@ function papers(){
    const el=document.createElement('section')
    el.className='paper'
    el.innerHTML=`<b>${esc(item.name)}</b><br><small>${esc(item.type)} · ${esc(label(item.month))}</small>
-   <div class="row"><button class="soft">Consulter</button><button class="soft">Saisir une opération</button><button class="danger">Supprimer</button></div>`
+   <div class="row"><button class="soft">Consulter</button><button class="soft">Extraire</button><button class="danger">Supprimer</button></div>`
    const [view,record,remove]=el.querySelectorAll('button')
    view.onclick=async()=>{
     try{
@@ -383,7 +382,7 @@ function papers(){
      const url=URL.createObjectURL(blob)
      const pane=document.createElement('div')
      pane.innerHTML=`<p><a download="${esc(item.name)}" href="${url}">Télécharger l’original</a></p>`
-     if(item.ext==='csv'){
+     if(formats[item.ext]==='text/plain'){
       const pre=document.createElement('pre')
       pre.style='overflow:auto;max-height:40vh'
       pre.textContent=await blob.slice(0,50000).text()
@@ -395,15 +394,9 @@ function papers(){
      dialog.addEventListener('close',()=>URL.revokeObjectURL(url),{once:true})
     }catch{feedback.textContent='Impossible de lire ce document.'}
    }
-   record.onclick=()=>{
-    goMonth(item.month);edit()
-    const fields=dialog.querySelector('form').elements
-    fields.kind.value=item.type===kinds[0]?'income':'expense'
-    fields.cat.value=['Revenus','Courses'][kinds.indexOf(item.type)]||''
-    fields.name.value=item.type
-    fields.note.value=item.name.slice(0,180)
-    fields.scope.value='one';fields.scope.onchange()
-   }
+   const integrated=data.receipts?.some(t=>t.docId===item.id)||data.entries.some(e=>e.docId===item.id)
+   if(integrated){record.disabled=true;record.textContent='Intégré'}
+   else record.onclick=()=>readQueue([item])
    remove.onclick=async()=>{
     if(!confirm('Supprimer la copie de « '+item.name+' » de MAP ?'))return
     try{await storePaper('delete',item.id);await refresh()}catch{feedback.textContent='Suppression impossible.'}
@@ -411,26 +404,53 @@ function papers(){
    list.append(el)
   }
  }
+
  const submit=$('#submitDocs'),selection=$('#selection')
  input.onchange=()=>{
   submit.disabled=!input.files.length
   selection.textContent=Array.from(input.files,f=>f.name).join(' · ')
-  feedback.textContent=input.files.length?'Sélection prête. Confirmez pour enregistrer.':''
+  feedback.textContent=input.files.length?'Choisissez le type ou laissez MAP le détecter.':''
  }
  submit.onclick=async()=>{
   if(!monthOK(period.value)){feedback.textContent='Choisissez un mois valide.';return}
-  const files=[...input.files],failed=[],month=period.value,type=category.value
+  const files=[...input.files],failed=[],month=period.value,type=category.value,queue=[]
   submit.disabled=true;input.disabled=true;input.parentElement.classList.add('busy')
-  feedback.textContent='Import en cours…'
+  feedback.textContent='Enregistrement local…'
   for(const file of files){
-   try{await addPaper(file,type,month)}catch{failed.push(file.name)}
+   try{queue.push(await addPaper(file,type,month))}catch{failed.push(file.name)}
   }
+  if(!submit.isConnected)return
   selection.textContent='';input.disabled=false;input.value='';input.parentElement.classList.remove('busy')
-  feedback.textContent=(files.length-failed.length)+' sur '+files.length+' importé(s). '+(failed.length?'Vérifiez la taille, le format et l’espace disponible pour '+failed.join(', '):'')
-  await refresh()
+  if(failed.length)alert('Format, taille ou stockage à vérifier pour '+failed.join(', '))
+  if(queue.length)readQueue(queue)
+  else feedback.textContent='Aucun fichier enregistré.'
  }
  refresh()
 }
+async function readQueue(queue){
+ const item=queue.shift()
+ modal('Lecture du document',`<p>${esc(item.name)}</p><p id="reading" role="status">Préparation…</p><p class="small">${queue.length?queue.length+' autre(s) document(s) en attente. ':''}Les originaux sont enregistrés. Vous pourrez reprendre leur lecture dans Documents.</p>${btn('docs','Retour aux documents','','soft')}`)
+ const status=$('#reading'),alive=()=>dialog.open&&status.isConnected
+ const done=(saved=false)=>{
+  if(queue.length){readQueue(queue);return true}
+  if(!saved)papers()
+  return false
+ }
+ let timeout
+ try{
+  const box=await storePaper('get',item.id)
+  const file=new File([await recover(box.file)],item.name,{type:formats[item.ext]})
+  const text=await Promise.race([documentText(file,msg=>status.textContent=msg,alive),new Promise((_,fail)=>timeout=setTimeout(()=>fail(Error()),180000))])
+  if(!alive())return
+  reviewDocument(item,text,done)
+ }catch{
+  if(!alive())return
+  modal('Lecture impossible',`<p>${esc(item.name)} reste dans Documents. Vérifiez la connexion, la lisibilité et la protection éventuelle du PDF.</p><div class="actions"><button id="manualDoc">Saisir les lignes</button><button class="primary" id="nextDoc">${queue.length?'Suivant':'Mes documents'}</button></div>`)
+  $('#manualDoc').onclick=()=>reviewDocument(item,'',done)
+  $('#nextDoc').onclick=()=>done()
+ }finally{clearTimeout(timeout)}
+}
+
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
 
 function monthLine(e,changes){
@@ -733,40 +753,13 @@ function receiptLines(rows){
 }
 function ticketBook(){
  const list=[...(data.receipts||[])].sort((a,b)=>b.date.localeCompare(a.date))
- modal('Mes tickets',`${btn('basket','Panier','ShoppingCart','soft')} ${btn('newTicket','Importer un ticket','Upload','primary')}<p>${list.length} ticket(s) · ${money(list.reduce((s,t)=>s+ticketSum(t.rows),0))}</p>${list.map(t=>`<details><summary>${shortDate(t.date)} · ${esc(t.store)} · <b>${money(ticketSum(t.rows))}</b></summary><p>N° ${esc(t.ref)} · ${t.rows.length} lignes</p>${receiptLines(t.rows)}</details>`).join('')}`)
+ modal('Mes tickets',`${btn('basket','Panier','ShoppingCart','soft')} <p>${list.length} ticket(s) · ${money(list.reduce((s,t)=>s+ticketSum(t.rows),0))}</p>${list.map(t=>`<details><summary>${shortDate(t.date)} · ${esc(t.store)} · <b>${money(ticketSum(t.rows))}</b></summary><p>N° ${esc(t.ref)} · ${t.rows.length} lignes</p>${receiptLines(t.rows)}</details>`).join('')}`)
 }
-function newTicket(){
- modal('Nouveau ticket',`<div class="fields">${field('date','Date',new Date().toLocaleDateString('sv-SE'),'type="date" required')}${field('shop','Magasin','','maxlength="60" required')}</div>
- <label class="pick">Choisir un fichier CSV ou TXT<input id="ticketFile" type="file" accept=".csv,.txt,.tsv"></label>
- <p class="small">Une ligne par produit, au format Article;Quantité;Prix unitaire;Remise. Remise facultative. Pour une photo, copiez les lignes d’articles depuis l’image et collez-les ici.</p>
- <textarea id="ticketText" aria-label="Articles" placeholder="Tomates;2;2,49&#10;Avocat 3*1,29 3,87" rows="6"></textarea>
- <p id="ticketError" role="alert"></p><div class="pair">${btn('basket','Retour')}<button class="primary" id="checkTicket">Vérifier le ticket</button></div><div id="ticketCheck"></div>`)
- const area=$('#ticketText'),check=$('#ticketCheck'),error=$('#ticketError')
- dialog.oninput=()=>{check.innerHTML='';error.textContent=''}
- $('#ticketFile').onchange=async e=>{
-  try{const file=e.target.files[0];if(!file||file.size>1000000)throw Error();area.value=await file.text();check.innerHTML=''}catch{error.textContent='Fichier illisible ou supérieur à 1 Mo.'}
- }
- $('#checkTicket').onclick=()=>{
-  try{
-   const date=$('[name=date]').value,store=$('[name=shop]').value.trim(),rows=parseTicket(area.value)
-   if(!store||!monthOK(date.slice(0,7)))throw Error('Indiquez le magasin et la date.')
-   if(data.receipts?.some(t=>t.date===date&&JSON.stringify(rows)===JSON.stringify(t.rows)))throw Error('Ce ticket existe déjà.')
-   check.innerHTML=`<hr><b>${rows.length} lignes · ${money(ticketSum(rows))}</b><p class="small">Comparez au ticket. Les prix de référence sont actualisés par libellé identique. Vos paniers enregistrés restent inchangés.</p>${receiptLines(rows)}<button id="saveTicket" class="primary">Confirmer l’import</button>`
-   $('#saveTicket').onclick=async()=>{
-    const old=data
-    await change('Ticket · '+store+' · '+money(ticketSum(rows)),d=>(d.receipts??=[]).push({date,store,ref:uid().slice(0,8),rows}))
-    if(data!==old)basket()
-   }
-   check.scrollIntoView({block:'start'})
-  }catch(e){error.textContent=e.message}
- }
-}
-
 function basket(entry){
  const arr=products(data,m),history=products({...data,baskets:{}},m)
  const targets=rawItems(data,m).filter(e=>e.cat==='Courses'&&e.kind==='expense')
  const old=data.baskets?.[m],chosen=entry||targets.find(x=>x.id===old?.id)||targets[0]
- modal('Courses · '+label(m),`<div class="pair">${btn('tickets','Tickets ('+(data.receipts?.length||0)+')','ReceiptText','soft')}${btn('newTicket','Importer','Upload','soft')}${entry?btn('editCost:'+rows.indexOf(entry),'Opération','Pencil'):''}</div>
+ modal('Courses · '+label(m),`<div class="pair">${btn('tickets','Tickets ('+(data.receipts?.length||0)+')','ReceiptText','soft')}${entry?btn('editCost:'+rows.indexOf(entry),'Opération','Pencil'):''}</div>
  <p class="small">Le panier proposé cumule les quantités des produits vus sur au moins deux tickets. Vérifiez les formats abrégés et adaptez les quantités pour ce mois.</p>
  <div class="pair"><b id="basketTotal"></b><button type="button" class="soft" id="addFood">+ Article</button></div>
  <div class="fields"><input id="findFood" type="search" placeholder="Rechercher" aria-label="Rechercher un article"><select id="foodFilter" aria-label="Afficher"><option value="active">Mon panier</option><option value="all">Tous (${arr.length})</option><option value="often">Récurrents (${arr.filter(x=>x.count>=2).length})</option></select></div>
@@ -801,7 +794,7 @@ function basket(entry){
    return `<div class="food"><span>${esc(name)}<small>${count?count+' ticket(s) · '+money(recent.p):'Ajout manuel'}</small>${recent&&p!==recent.p?'<button type="button" class="soft" data-price="'+recent.p+'">Dernier prix</button>':''}</span>
    <input aria-label="Quantité ${esc(name)}" class="qty" type="number" min="0" max="9999" required value="${q}">
    <input aria-label="Prix ${esc(name)}" class="price" inputmode="decimal" pattern="[0-9]{1,6}([,.][0-9]{1,2})?" required value="${(p/100).toFixed(2).replace('.',',')}"><output></output></div>`
-  }).join('')||'<p>Ajoutez un article ou importez un ticket.</p>'
+  }).join('')||'<p>Ajoutez un article ou utilisez Documents pour lire un ticket.</p>'
   show()
  }
  function capture(){
@@ -857,9 +850,9 @@ async function checkVersion(sw){
   await waitForVersion(reg)
  }else await waitForVersion(await sw.register('./sw.js',{updateViaCache:'none'}))
 }
+const loadedController=navigator.serviceWorker?.controller
 async function refreshMap(){
- if(blank&&(data.openings||data.cards||temporary.size||data.entries.length||data.goals.length||data.log.length||data.receipts?.length||data.baskets)&&!confirm('Rafraîchir effacera cet essai temporaire et ses documents. Continuer ?'))return
- if(vaultKey&&!confirm('Ton budget enregistré sera conservé. Tu devras rouvrir MAP avec ta clé. Rafraîchir ?'))return
+ const current=loadedController
  if(navigator.onLine===false)return modal('Hors connexion','<p>Reconnecte-toi pour rafraîchir MAP. La version actuelle reste disponible.</p>'+btn('refresh','Réessayer','','primary'))
  modal('Actualisation', '<p role="status" id="checkingMap">Recherche de la dernière version de MAP…</p>'+btn('close','Annuler','','soft'))
  const status=$('#checkingMap')
@@ -867,6 +860,12 @@ async function refreshMap(){
  try{
   await Promise.race([checkVersion(navigator.serviceWorker),new Promise((_,fail)=>{limit=setTimeout(()=>fail(Error()),20000)})])
   if(!dialog.open||!status.isConnected)return
+  const temporaryChanges=blank&&(data.openings||data.cards||temporary.size||data.entries.length||data.goals.length||data.log.length||data.receipts?.length||data.baskets)
+  if(temporaryChanges||vaultKey){
+   dialog.close()
+   if(!current||current===navigator.serviceWorker?.controller){render();toast('Application rafraîchie');return}
+   if(!confirm(temporaryChanges?'Mise à jour disponible. Recharger effacera cet essai temporaire. Continuer ?':'Mise à jour disponible. Il faudra rouvrir ton budget avec ta clé. Continuer ?'))return
+  }
   try{sessionStorage.setItem('map-refresh','1')}catch{}
   location.reload()
  }catch{
@@ -879,3 +878,348 @@ try{
   toast('Application rafraîchie')
  }
 }catch{}
+
+
+const readerScripts=new Map()
+function loadReader(name){
+ if(!readerScripts.has(name))readerScripts.set(name,new Promise((ok,fail)=>{
+  const s=document.createElement('script')
+  s.src='./lecture/'+name
+  s.onload=ok;s.onerror=()=>{readerScripts.delete(name);fail(Error('Lecteur indisponible. Vérifiez la connexion.'))}
+  document.head.append(s)
+ }))
+ return readerScripts.get(name)
+}
+function pdfLines(items){
+ const lines=[]
+ for(const x of items.filter(x=>x.str?.trim()).sort((a,b)=>b.transform[5]-a.transform[5])){
+  const y=x.transform[5]
+  if(!lines.length||Math.abs(lines.at(-1).y-y)>3)lines.push({y,items:[]})
+  lines.at(-1).items.push(x)
+ }
+ return lines.map(l=>l.items.sort((a,b)=>a.transform[4]-b.transform[4]).map(x=>x.str.trim()).join(' ')).join('\n')
+}
+async function documentText(file,progress,alive=()=>true){
+ const ext=file.name.split('.').pop().toLowerCase()
+ if(formats[ext]==='text/plain'){
+  const bytes=await file.arrayBuffer()
+  try{return new TextDecoder('utf-8',{fatal:true}).decode(bytes)}catch{return new TextDecoder('windows-1252').decode(bytes)}
+ }
+ let worker,pdf,where=''
+ const base=new URL('./lecture/',location.href).href
+ async function scan(canvas){
+  if(!alive())throw Error('Annulé')
+  progress(where+'Lecture de l’image…')
+  await loadReader('tesseract.min.js')
+  if(!worker){
+   worker=await Tesseract.createWorker('fra',1,{workerPath:base+'worker.min.js',corePath:base,langPath:base.slice(0,-1),workerBlobURL:false,logger:x=>{
+    if(x.status==='recognizing text')progress(where+'Lecture · '+Math.round(x.progress*100)+' %')
+   },errorHandler:()=>{}})
+   await worker.setParameters({tessedit_pageseg_mode:'6'})
+  }
+  const text=(await worker.recognize(canvas)).data.text
+  canvas.width=canvas.height=1
+  return text
+ }
+ const size=(w,h)=>Math.min(2.4,1550/w,Math.sqrt(6500000/(w*h)),7900/h)
+ try{
+  if(ext==='pdf'){
+   const lib=await import('./lecture/pdf.min.mjs')
+   lib.GlobalWorkerOptions.workerSrc=base+'pdf.worker.min.mjs'
+   pdf=await lib.getDocument({data:await file.arrayBuffer(),isEvalSupported:false,useSystemFonts:true}).promise
+   const pages=[]
+   for(let i=1;i<=pdf.numPages;i++){
+    if(!alive())throw Error('Annulé')
+    where='Page '+i+'/'+pdf.numPages+' · ';progress(where+'Lecture du PDF…')
+    const page=await pdf.getPage(i)
+    let text=pdfLines((await page.getTextContent()).items)
+    if(!/\d[.,]\d\d/.test(text)){
+     const {width,height}=page.getViewport({scale:1}),viewport=page.getViewport({scale:size(width,height)})
+     const canvas=document.createElement('canvas')
+     canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height)
+     await page.render({canvasContext:canvas.getContext('2d'),viewport}).promise
+     text=(await scan(canvas)).trim()||text
+    }
+    pages.push(text);page.cleanup()
+   }
+   return pages.join('\n')
+  }
+  const img=new Image()
+  async function decode(blob){
+   const url=URL.createObjectURL(blob)
+   try{img.src=url;await img.decode()}finally{URL.revokeObjectURL(url)}
+  }
+  try{await decode(file)}catch{
+   if(!/^hei[cf]$/.test(ext))throw Error('Image illisible')
+   await loadReader('heic2any.min.js')
+   await decode(await heic2any({blob:file,toType:'image/jpeg',quality:0.95}))
+  }
+  const c=document.createElement('canvas'),s=size(img.naturalWidth,img.naturalHeight)
+  c.width=img.naturalWidth*s;c.height=img.naturalHeight*s
+  const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height)
+  ctx.drawImage(img,0,0,c.width,c.height)
+  return await scan(c)
+ }finally{if(worker)await worker.terminate();if(pdf)await pdf.destroy()}
+}
+
+
+const plain=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[’']/g,' ')
+const euros=n=>(n/100).toFixed(2).replace('.',',')
+const euroText=s=>cents(s.replace(/[\s€+]/g,'').replace(/EUR/ig,'').replace(/\.(?=\d{3},)/g,''))
+function readDate(str,month){
+ const t=plain(str)
+ const iso=t.match(/\b(20\d\d)-(\d\d)-(\d\d)\b/)
+ if(iso)return iso[0]
+ const months='janvier fevrier mars avril mai juin juillet aout septembre octobre novembre decembre'.split(' ')
+ const a=t.match(/\b(\d{1,2})\s+([a-z]+)\s+(20\d\d)\b/)
+ const b=t.match(/\b(\d{1,2})[/-](\d{1,2})(?:[/-](\d{4}|\d\d))?\b/)
+ const [day,mo,yr]=a&&months.includes(a[2])?[a[1],months.indexOf(a[2])+1,a[3]]:b?[b[1],+b[2],b[3]||month.slice(0,4)]:[]
+ return mo>=1&&mo<=12&&+day>=1&&+day<=31?(yr.length===2?'20':'')+yr+'-'+String(mo).padStart(2,'0')+'-'+day.padStart(2,'0'):''
+}
+function detectType(txt){
+ const t=plain(txt)
+ if(/ticket de caisse|selfscan|caisse.*ticket|article[;\t]/.test(t))return kinds[1]
+ if(/bulletin (de )?(paie|salaire)|net (a payer|paye|verse)|prelevement a la source/.test(t)&&!/facture/.test(t))return kinds[0]
+ if(/releve (de |bancaire)|debit.{1,24}credit|date[;\t].*(montant|libelle)|solde (au|initial|precedent)/.test(t))return kinds[2]
+ if(/facture|total ttc|montant ttc/.test(t))return kinds[3]
+ if(/ticket|caisse|selfscan|article[;\t]|tva.*brut/.test(t)||readReceipt(txt).rows.length>=2)return kinds[1]
+ return kinds[4]
+}
+function readReceipt(txt){
+ const rows=[]
+ let total=null
+ for(let l of txt.split(/\r?\n/)){
+  l=l.trim().replace(/["“”]/g,'').replace(/\s*(€|EUR)$/i,'').replace(/(\d)[.,]\s+(\d\d)\b/g,'$1,$2')
+  const t=plain(l)
+  if(/^(?:total(?!.*remise)|net a payer|montant (?:ttc|a payer))\b/.test(t)){
+   const value=l.match(/([\d ]+[,.]\d\d)\s*$/)
+   if(value){total=euroText(value[1]);break}
+  }
+  if(!l||/^(?:tot|sous.total|tva|cb\b|carte|rendu|especes|monnaie|paiement|date|tel|www|remise|caisse|ticket|montant|avoir|econom|article[;\t])/.test(t)||/\s[-−]\s*\d+[,.]\d\d$/.test(l)||!/[a-z]/i.test(t))continue
+  l=l.replace(/\s+(\d+)\s*[x×*]\s*(\d+[,.]\d\d)$/i,(_,q,p)=>' '+q+'*'+p+' '+euros(q*cents(p)))
+  l=l.replace(/\s+(\d+)\s*[x×*]\s*(\d+[,.]\d\d)\s+(\d+[,.]\d\d)$/i,' $1*$2 $3')
+  try{const row=parseTicket(l)[0];if(row[0].length&&rows.length<500)rows.push(row)}catch{}
+ }
+ return {rows,total}
+}
+function classify(name,income){
+ const t=plain(name)
+ if(income)return 'Revenus'
+ const rules=[[/auchan|carrefour|lidl|leclerc|intermarche|supermarche|alimentation|picard|aldi/,'Courses'],[/loyer|electric|edf|engie|gaz |eau |enedis|energie/,'Logement et énergie'],[/train|sncf|ilevia|ratp|tgv/,'Transports'],[/ct(lm|m)|cetelem|credit |pret /,'Crédits et dettes'],[/american express|amex/,'Carte à débit différé'],[/assurance|mutuelle/,'Assurances et mutuelle'],[/netflix|spotify|disney|prime video/,'Abonnements'],[/telecom|orange|sfr|mobile|bouygues|freebox/,'Télécoms'],[/pharma|medecin|hopital/,'Santé'],[/restaurant|resto|pizzeria/,'Sorties et restaurants'],[/carburant|station|essence|totalenergies/,'Carburant et voiture'],[/frais bancaire|agios|commission/,'Banque et incidents']]
+ return rules.find(([rx])=>rx.test(t))?.[1]||'Autres achats'
+}
+function operations(text,type,month){
+ const lines=text.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
+ const res=[],bank=type===kinds[2],pay=type===kinds[0]
+ function add(name,v,date,unknown=false){
+  if(!Number.isSafeInteger(v)||!v||Math.abs(v)>1e11)return
+  res.push({name:name.trim().slice(0,180),date:date||month+'-01',value:Math.abs(v),kind:v>0?'income':'expense',cat:classify(name,v>0),unknown})
+ }
+ if(bank){
+  let header
+  for(const l of lines){
+   if(/solde|totaux|total des/i.test(l))continue
+   const parts=l.split(/[;\t]/).map(s=>s.replace(/"/g,'').trim())
+   if(parts.length>1&&/date/i.test(l)&&/montant|debit|credit/i.test(plain(l))){header=parts.map(plain);continue}
+   const date=readDate(l,month)
+   if(!date)continue
+   if(parts.length>1&&header){
+    const val=rx=>parts[header.findIndex(k=>rx.test(k))]||''
+    const debit=val(/debit/),credit=val(/credit/),signed=val(/montant|amount|somme/)
+    const v=euroText(credit)||-Math.abs(euroText(debit))||euroText(signed)
+    add(val(/libelle|^operation|description|detail|tiers|^label/ )||parts[1],v,date)
+    continue
+   }
+   const a=l.match(/^(\d{1,4}[-/]\d\d(?:[-/]\d{2,4})?)[;\s]+(?:\d\d\/\d\d(?:\/\d{2,4})?\s+)?(.+?)[;\s]+([+\-−]?\s*(?:\d{1,3}(?:[ .]\d{3})+|\d+)[,.]\d\d)\s*(?:€|EUR)?$/i)
+   if(!a)continue
+   const v=euroText(a[3].replace('−','-')),signed=/[-+−]/.test(a[3])
+   add(a[2],signed?v:/salaire|vir.*recu|remboursement/.test(plain(a[2]))?v:-v,date,!signed)
+  }
+  return res
+ }
+ const amounts=s=>s.match(/[+-]?(?:\d{1,3}(?:[ .]\d{3})+|\d+)[,.]\d\d\b/g)||[]
+ let best=0,net=0
+ for(const [i,l] of lines.entries()){
+  const t=plain(l).replace(/\s+/g,' ')
+  if(/avant impot|avant prelevement|net imposable|net social|net fiscal/.test(t))continue
+  const score=pay?(/net (?:a payer|paye|verse|a regler)/.test(t)?5:0):/net a payer|reste a payer|montant a (payer|regler)|montant du prelevement/.test(t)?6:/total.*ttc|montant.*ttc|total a payer/.test(t)?5:/total|montant/.test(t)?3:type===kinds[4]?1:0
+  if(score<=best)continue
+  const raw=amounts(l).at(-1)||(score>=3&&amounts(lines[i+1]||'').at(-1))
+  if(raw){net=euroText(raw);best=score}
+ }
+ const first=lines.find(l=>/^[a-zÀ-ÿ]/i.test(l)&&!/\d[.,]\d\d/.test(l)&&l.length<65)
+ const dated=lines.find(l=>/date de (paie|paiement)|paye le|versement le|virement le|date de facture|date d.emission/i.test(plain(l)))
+ if(net){
+  add(pay?'Salaire net':first||type,pay?net:-net,readDate(dated||text,month))
+  if(res.length&&!pay)res[0].cat=classify(text.slice(0,600),false)
+ }
+ return res
+}
+
+
+function reviewDocument(item,text,done){
+ let type=item.type==='Automatique'?detectType(text):item.type
+ const month=item.month,docId=item.id
+ function draw(){
+  const receipt=type===kinds[1],bank=type===kinds[2]
+  const parsed=receipt?readReceipt(text):null
+  const lines=receipt?parsed.rows:operations(text,type,month)
+  const date=readDate(text,month)||month+'-01'
+  const ref=text.match(/ticket\s*[:#n°]*\s*(\d{3,})/i)?.[1]||''
+  const shop=text.match(/\b(auchan|carrefour|decathlon|aldi|lidl|leclerc|intermarché|monoprix|super u|picard)\b/i)?.[0]||''
+  const store=shop?shop[0].toUpperCase()+shop.slice(1).toLowerCase():text.split('\n')[0].trim().slice(0,50)||'Magasin'
+  modal('Vérifier la lecture',`<p class="small" style="overflow-wrap:anywhere">${esc(item.name)} · original enregistré sur cet appareil</p>
+  ${select('reviewType','Type de document',options(kinds,type))}
+  <details><summary>Texte extrait</summary><pre class="sourceText">${esc(text)||'Aucun texte reconnu'}</pre></details>
+  <form id="review">
+  ${receipt?`<div class="fields">${field('shop','Magasin',store,'required maxlength="80"')}${field('purchase','Date',date,'type="date" required')}</div>
+  <p class="small">Courses · Vérifiez les quantités, les prix unitaires et les remises par ligne.</p>
+  <div class="scanLine"><b>Article</b><b>Qté</b><b>Prix €</b><b>Remise €</b><b></b></div>`:
+  `<p class="small">${bank?'Journal · Les montants sans signe sont à vérifier. Cochez uniquement les opérations à intégrer.':'Vérifiez la date, le montant et la catégorie. Choisissez une ligne prévue si elle existe déjà.'}</p>`}
+  ${!lines.length?'<p class="neg">Aucune ligne exploitable détectée. Vérifiez le texte ou ajoutez une ligne.</p>':''}
+  <div id="docLines"></div>
+  <button type="button" class="soft" id="extraLine">+ ${receipt?'Article':'Opération'}</button>
+  ${receipt?`<label class="includePay"><input type="checkbox" name="charge">Ajouter aussi le paiement au journal</label><small>Laissez décoché si le paiement figure déjà dans les dépenses ou sur un relevé.</small>`:''}
+  <div class="reviewBar">${receipt?'<p id="ticketSum"></p>':''}<p id="reviewMessage"  role="alert" class="neg"></p>
+  <div class="actions"><button type="button" id="skipDoc">Document seul</button><button class="primary" id="acceptDoc">${receipt?'Valider dans Courses':'Valider dans le journal'}</button></div></div></form>`)
+  const form=$('#review'),list=$('#docLines'),message=$('#reviewMessage')
+  const rowsHere=()=>[...list.children]
+  const val=(row,key)=>row.querySelector('[name="'+key+'"]').value.trim()
+  const readRows=()=>rowsHere().map(r=>[val(r,'article').toUpperCase(),Number(val(r,'qty')),cents(val(r,'price')),cents(val(r,'discount'))])
+  function recalc(){
+   if(!receipt)return
+   const total=ticketSum(readRows()),line=$('#ticketSum')
+   line.textContent=rowsHere().length+' lignes · '+money(total)+(parsed.total==null?' · Aucun total imprimé reconnu':total===parsed.total?' · Total vérifié':' · Ticket '+money(parsed.total)+' · Écart '+money(total-parsed.total))
+   line.className=total===parsed.total?'pos':'neg'
+  }
+  function append(x){
+   const el=document.createElement('div')
+   list.append(el)
+   if(receipt){
+    el.className='scanLine'
+    const [n,q,p,d]=x||['',1,0,0]
+    const dec='inputmode="decimal" pattern="[0-9]{1,6}([,.][0-9]{1,2})?" required'
+    el.innerHTML=`<input name="article" aria-label="Article" maxlength="120" required value="${esc(n)}"><input name="qty" type="number" aria-label="Quantité" min="1" max="9999" required value="${q}"><input name="price" aria-label="Prix unitaire" ${dec} value="${euros(p)}"><input name="discount" aria-label="Remise" ${dec} value="${euros(d)}"><button type="button" aria-label="Retirer cet article">×</button>`
+    el.querySelector('button').onclick=()=>{el.remove();recalc()}
+   }else{
+    x??={name:'',kind:'expense',date:month+'-01',value:0,cat:'Autres achats'}
+    el.className='scanOp'
+    const status=type===kinds[0]||bank?'paid':'planned'
+    const already=rawItems(data,x.date.slice(0,7)).some(t=>t.actual===x.value&&t.kind===x.kind)
+    el.innerHTML=`<label class="includePay"><input name="include" type="checkbox" ${already||x.unknown?'':'checked'}>${already?'Même montant déjà payé · vérifier':x.unknown?'Sens du paiement à vérifier':'Inclure cette opération'}</label>
+    <div class="fields">${field('name','Libellé',x.name,'maxlength="180"','full')}${field('date','Date',x.date,'type="date"')}${amount('amount','Montant',x.value,false)}
+    ${select('kind','Sens',['expense','income','transfer'].map(k=>opt(k,types[k],x.kind)).join(''))}
+    ${select('cat','Catégorie',options(categories(),x.cat))}${select('status','Statut',opt('planned','Prévu',status)+opt('paid','Réel',status),'full')}<label class="full">Affectation<select name="link"></select></label></div>`
+    const links=()=>{
+     const k=val(el,'kind'),dt=val(el,'date').slice(0,7)
+     const possible=monthOK(dt)?rawItems(data,dt).filter(t=>t.kind===k&&t.actual==null):[]
+     possible.sort((a,b)=>Math.abs(a.plan-x.value)-Math.abs(b.plan-x.value))
+     el.querySelector('[name=link]').innerHTML=`<option value="">Nouvelle opération</option>`+possible.map(t=>`<option value="${esc(t.id)}">${esc(t.name)} · ${money(t.plan)}</option>`).join('')
+    }
+    el.querySelector('[name=date]').onchange=links
+    el.querySelector('[name=kind]').onchange=()=>{el.querySelector('[name=cat]').value=classify(val(el,'name'),val(el,'kind')==='income');links()}
+    links()
+   }
+  }
+  lines.forEach(append);recalc()
+  form.oninput=recalc
+  $('#extraLine').onclick=()=>{append();recalc();list.lastChild.querySelector('input:not([type=checkbox])').focus()}
+  $('[name=reviewType]').onchange=e=>{type=e.target.value;draw()}
+  const saveType=async()=>{
+   if(item.type===type)return
+   const box=await storePaper('get',docId)
+   const {id,...meta}=item
+   box.info=await protect(new TextEncoder().encode(JSON.stringify({...meta,type})))
+   await storePaper('put',docId,box)
+   item.type=type
+  }
+  $('#skipDoc').onclick=async()=>{try{await saveType();done()}catch{message.textContent='Enregistrement impossible.'}}
+  form.onsubmit=async e=>{
+   e.preventDefault()
+   const ops=[]
+   let ticket
+   message.textContent=''
+   if(receipt){
+    const rows=readRows(),date=val(form,'purchase'),store=val(form,'shop'),total=ticketSum(rows)
+    if(!monthOK(date.slice(0,7))||!store||!rows.length||rows.some(([n,q,p,d])=>!n||d>q*p)||!Number.isSafeInteger(total)||total>1e11){message.textContent='Vérifiez les articles, le magasin et les remises.';return}
+    if(data.receipts?.some(t=>t.date===date&&(ref&&ref===t.ref||JSON.stringify(t.rows)===JSON.stringify(rows)))){message.textContent='Ce ticket figure déjà dans Courses.';return}
+    if(parsed.total!==null&&parsed.total!==total&&!confirm('Le total diffère du ticket. Importer seulement les articles affichés ?'))return
+    ticket={store,date,rows,ref:ref||docId.slice(0,8),docId}
+    if(form.elements.charge.checked)ops.push({date,name:store,cat:'Courses',value:total,kind:'expense'})
+   }else{
+    for(const el of rowsHere()){
+     if(!el.querySelector('[name=include]').checked)continue
+     const date=val(el,'date'),value=cents(val(el,'amount')),name=val(el,'name'),kind=val(el,'kind'),cat=val(el,'cat'),link=val(el,'link')
+     if(!name||!monthOK(date.slice(0,7))||!value||!Number.isSafeInteger(value)||value>1e11){message.textContent='Vérifiez les dates, les libellés et les montants.';return}
+     if(link&&ops.some(o=>o.link===link&&o.date.slice(0,7)===date.slice(0,7))){message.textContent='Deux paiements visent la même prévision.';return}
+     ops.push({name,date,value,kind,cat,link,planned:val(el,'status')==='planned'})
+    }
+    if(!ops.length){message.textContent='Cochez au moins une opération à intégrer.';return}
+   }
+   if(data.receipts?.some(t=>t.docId===docId)||data.entries.some(t=>t.docId===docId)){
+    message.textContent='Ce document a déjà été intégré.';return
+   }
+   if(ops.some(o=>!o.planned&&rawItems(data,o.date.slice(0,7)).some(t=>t.actual===o.value&&t.kind===o.kind&&t.day===+o.date.slice(-2)))&&!confirm('Un montant identique existe déjà à cette date. Continuer ?'))return
+   $('#acceptDoc').disabled=true
+   const before=data
+   try{
+    await saveType()
+    await change(type+' · '+(receipt?ticket.rows.length+' articles':ops.length+' opération(s)'),d=>{
+     if(ticket)(d.receipts??=[]).push(ticket)
+     for(const o of ops){
+      const start=o.date.slice(0,7),day=Number(o.date.slice(-2))
+      const planned=o.link&&rawItems(d,start).find(t=>t.id===o.link)
+      const entry=planned||{id:uid(),kind:o.kind,cat:o.cat,name:o.name,plan:o.value,flex:false,note:''}
+      d.entries.push({...entry,start,end:start,day,plan:o.planned?o.value:entry.plan,actual:o.planned?null:o.value,step:1,single:true,docId})
+     }
+    })
+    if(data!==before){
+     if(!done(true)){
+      if(ticket)ticketBook()
+      else{goMonth(ops[0].date.slice(0,7));go(1)}
+     }
+    }
+   }catch{message.textContent='Impossible de valider ce document.'}
+   if(data===before)$('#acceptDoc').disabled=false
+  }
+ }
+ draw()
+}
+
+
+function installPull(){
+ let origin=null,dy=0,indicator=null
+ const reset=()=>{
+  origin=null;dy=0
+  indicator?.remove();indicator=null
+ }
+ document.addEventListener('touchstart',e=>{
+  reset()
+  if(dialog.open||window.scrollY>0||e.touches.length!==1||window.visualViewport?.scale>1||e.target.closest('input,textarea,select,[contenteditable=true],iframe'))return
+  for(let n=e.target;n&&n!==document.body;n=n.parentElement)if(n.scrollTop>0)return
+  origin={x:e.touches[0].clientX,y:e.touches[0].clientY}
+ },{passive:true})
+ document.addEventListener('touchmove',e=>{
+  if(!origin)return
+  if(e.touches.length!==1||dialog.open||window.scrollY>0)return reset()
+  const t=e.touches[0],distance=t.clientY-origin.y
+  if(distance<=0||Math.abs(t.clientX-origin.x)>distance)return reset()
+  if(e.cancelable)e.preventDefault()
+  dy=distance
+  if(!indicator){
+   indicator=document.createElement('div')
+   indicator.id='pullMap';indicator.setAttribute('role','status')
+   document.body.append(indicator)
+  }
+  indicator.style.transform='translate(-50%,'+Math.min(72,dy*.72)+'px)'
+  indicator.textContent=dy>=90?'↑ Relâcher pour rafraîchir':'↓ Tirer pour rafraîchir'
+ },{passive:false})
+ document.addEventListener('touchcancel',reset,{passive:true})
+ document.addEventListener('touchend',()=>{
+  const ready=dy>=90&&!dialog.open
+  reset()
+  if(ready)refreshMap()
+ },{passive:true})
+}
+installPull()
+
