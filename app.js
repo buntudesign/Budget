@@ -87,7 +87,7 @@ function historyView(){
 function render(){
  const t=totals(data,m)
  rows=t.rows.sort((a,b)=>(a.day||32)-(b.day||32))
- $('header').innerHTML=`<div class="bar"><div class="row">${btn('menu','','Menu','soft','Menu')}<div class="brand"><svg width="35" height="35" viewBox="0 0 36 36"><rect width="36" height="36" rx="12" fill="#106653"/><circle cx="23" cy="12" r="5" fill="#ffda91"/><path d="M5 24Q10 13 18 20T31 18Q27 35 5 24" fill="#b4f1cf"/></svg>Clair</div></div><nav>${pages.map((n,i)=>btn('page:'+i,i===0?'Accueil':n,tabs[i],page===i?'active':'')).join('')}</nav><div class="row">${btn('docs','<span>Documents</span>','FileText','soft','Documents')}${btn('settings','','Settings2','soft','Données et réglages')}</div></div>`
+ $('header').innerHTML=`<div class="bar"><div class="row">${btn('menu','','Menu','soft','Menu')}<div class="brand"><img src="icon-192.png" alt=""><strong>MAP<small>by Buntu</small></strong></div></div><nav>${pages.map((n,i)=>btn('page:'+i,i===0?'Accueil':n,tabs[i],page===i?'active':'')).join('')}</nav><div class="row">${btn('docs','<span>Documents</span>','FileText','soft','Documents')}${btn('settings','','Settings2','soft','Données et réglages')}</div></div>`
  $('main').innerHTML=`<div class="pair title"><h1>${pages[page]}</h1><div class="tools">${datebar()}${page<4?btn(page===3?'goal':'add',page===3?'Projet':'Ajouter','Plus','primary'):''}</div></div>${blank?`<div class="pair tip" style="margin-bottom:18px"><span><b>Version vide</b> · Essai temporaire</span>${btn('docs','Importer','Upload','soft')}</div>`:''}${data.demo?`<div class="pair tip" style="margin-bottom:18px"><span>Données fictives${readError?' • Stockage indisponible':''}</span>${btn('settings','Importer ou démarrer','ArrowRight','link')}</div>`:''}${[overview,journal,forecast,projects,historyView][page](t)}`
  $('#month').onchange=e=>goMonth(e.target.value)
  $('#month').onclick=e=>{try{e.target.showPicker()}catch{}}
@@ -159,7 +159,7 @@ function settings(){
  const incoming=validate(JSON.parse(await file.text()))
  if((data.log.length||!data.demo&&data.entries.length)&&!confirm('Remplacer le budget local par ce fichier ? Exportez une sauvegarde au préalable.'))return
  replaceData(incoming)
- }catch{alert('Fichier invalide. Choisissez une sauvegarde JSON de Clair.')}
+ }catch{alert('Fichier invalide. Choisissez une sauvegarde JSON de MAP.')}
  }
 }
 async function replaceData(incoming){
@@ -171,6 +171,9 @@ document.addEventListener('click',e=>{
  const [action,i]=button.dataset.do.split(':'),entry=rows[i]
  switch(action){
  case 'close':dialog.close();break
+ case 'exitCopy':location.replace(location.pathname);break
+ case 'join':join();break
+ case 'invite':invite();break
  case 'menu':menu();break
  case 'docs':papers();break
  case 'blank':switchMode(true);break
@@ -204,7 +207,7 @@ document.addEventListener('click',e=>{
  case 'reset':if(confirm('Démarrer un nouveau budget ? Le budget local sera remplacé.'))replaceData(fresh());break
  case 'import':$('#upload').click();break
  case 'export':{
- const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({...data,month:m},null,2)],{type:'application/json'}));a.download='Clair-'+m+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);break
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({...data,month:m},null,2)],{type:'application/json'}));a.download='MAP-'+m+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);break
  }
  case 'undo':if(undo&&confirm('Restaurer la version précédente ?')){replaceData(undo);undo=null}break
  }
@@ -220,12 +223,12 @@ async function persist(db){
  previous=encrypted
 }
 function lockScreen(){
- $('header').innerHTML=`<div class="bar"><div class="row">${btn('menu','','Menu','soft','Menu')}<div class="brand">Clair</div></div>${btn('blank','Version vide','LayoutDashboard','soft')}</div>`
- $('main').innerHTML=`<section class="card" style="max-width:440px;margin:9vh auto"><h1>Mon budget privé</h1><p class="small">Choisissez votre fichier de clé ou collez son contenu. La clé reste sur votre appareil.</p>
+ $('header').innerHTML=`<div class="bar"><div class="row">${btn('menu','','Menu','soft','Menu')}<div class="brand"><img src="icon-192.png" alt=""><strong>MAP<small>by Buntu</small></strong></div></div>${btn('blank','Version vide','LayoutDashboard','soft')}</div>`
+ $('main').innerHTML=`<section class="card" style="max-width:440px;margin:9vh auto"><h1>Mon budget privé</h1><p>Maîtriser · Anticiper · Planifier</p><p class="small">Choisissez votre fichier de clé ou collez son contenu. La clé reste sur votre appareil.</p>
  <form class="stack"><label class="soft" style="padding:14px;border-radius:12px;cursor:pointer;text-align:center">Choisir mon fichier de clé<input id="keyfile" hidden type="file" accept=".txt,text/plain"></label>
  <label>Clé personnelle<input type="password" id="pass" autocomplete="off" required style="width:100%"></label>
  <button class="primary">Ouvrir mon budget</button>
- <span id="error" class="neg" role="alert"></span></form></section>`
+ <span id="error" class="neg" role="alert"></span></form><hr>${btn('join','Ouvrir une invitation','ArrowLeftRight','soft')}</section>`
  const form=$('form'),pass=$('#pass')
  $('#keyfile').onchange=async e=>{
   const file=e.target.files[0];if(!file)return
@@ -234,7 +237,7 @@ function lockScreen(){
  form.onsubmit=async e=>{
   e.preventDefault()
   const msg=$('#error')
-  if(!crypto.subtle){msg.textContent='Ouvrez Clair sur une connexion HTTPS.';return}
+  if(!crypto.subtle){msg.textContent='Ouvrez MAP sur une connexion HTTPS.';return}
   msg.textContent='Ouverture…'
   try{
    const k=await openKey(pass.value)
@@ -258,11 +261,12 @@ function switchMode(empty){
 }
 function menu(){
  const open=blank||vaultKey
- modal('Clair',`<div class="stack">
+ modal('MAP',`<div class="stack">
  ${btn('private','Mon budget privé','LockKeyhole',blank?'':'active')}
  ${btn('blank','Version vide','LayoutDashboard',blank?'active':'')}
  </div>${open?`<hr><div class="stack">${btn('docs','Importer des documents','Upload','primary')}
- ${btn('chat','Discuter avec Clair','Lightbulb')}${btn('amex','American Express','CreditCard')}${btn('opening','Solde de début de mois','Wallet')}
+ ${btn('invite','Inviter une personne','ArrowLeftRight','soft')}
+ ${btn('chat','Discuter avec MAP','Lightbulb')}${btn('amex','American Express','CreditCard')}${btn('opening','Solde de début de mois','Wallet')}
  ${pages.map((n,i)=>btn('page:'+i,n,tabs[i],page===i?'active':'')).join('')}
  ${btn('settings','Mes données','Settings2')}
  ${blank?'':btn('lock','Verrouiller','LockKeyhole')}</div>`:'<p>Ouvrez un budget pour importer des documents.</p>'}`)
@@ -364,7 +368,7 @@ function papers(){
     fields.scope.value='one';fields.scope.onchange()
    }
    remove.onclick=async()=>{
-    if(!confirm('Supprimer la copie de « '+item.name+' » de Clair ?'))return
+    if(!confirm('Supprimer la copie de « '+item.name+' » de MAP ?'))return
     try{await storePaper('delete',item.id);await refresh()}catch{feedback.textContent='Suppression impossible.'}
    }
    list.append(el)
@@ -527,7 +531,7 @@ function answer(q,t){
 }
 function chat(){
  const t=totals(data,m)
- modal('Discuter avec Clair',`<small>${label(m)} · Réponses automatiques locales à partir du journal, sans connexion bancaire.</small>
+ modal('Discuter avec MAP',`<small>${label(m)} · Réponses automatiques locales à partir du journal, sans connexion bancaire.</small>
  <div id="thread" role="log"></div><div class="prompts">${['Pourquoi ce solde ?','Reste à payer ?','Comment économiser ?','Amex'].map(q=>'<button class="soft" type="button">'+q+'</button>').join('')}</div>
  <form id="ask" class="row"><input aria-label="Question" required placeholder="Posez votre question…" maxlength="300"><button class="primary">Envoyer</button></form>`)
  const log=$('#thread'),input=$('#ask input')
@@ -542,5 +546,104 @@ function chat(){
  dialog.querySelectorAll('.prompts button').forEach(b=>b.onclick=()=>ask(b.textContent))
  ask('Bilan du mois')
 }
+
+function snapshot(source,month,full){
+ const copy=fresh()
+ copy.month=month
+ copy.reserve=source.reserve
+ if(full){
+  copy.entries=source.entries.map(e=>{
+   const {id,kind,cat,name,plan,actual,day,flex,step,start,end,deleted,single}=e
+   return {id,kind,cat,name,plan,actual,day,flex,step,start,end,deleted,single}
+  })
+  copy.goals=source.goals.map(({id,name,cost,saved,due})=>({id,name,cost,saved,due}))
+  copy.cards=source.cards
+  copy.openings=source.openings
+ }else{
+  copy.entries=items(source,month).map(({id,kind,cat,name,plan,actual,day,flex})=>({id,kind,cat,name,plan,actual,day,flex,start:month,end:month,step:1}))
+  if(source.openings?.[month]!=null)copy.openings={[month]:source.openings[month]}
+ }
+ return validate(copy)
+}
+const randomCode=()=>btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')
+async function makeCopy(db){
+ const code=randomCode()
+ const payload=await seal(await openKey(code),db)
+ return {code,payload}
+}
+function invite(){
+ modal('Inviter une personne',`<div class="invite"><b>Copie en lecture seule</b>
+ <p>La personne pourra consulter les montants, les libellés, les catégories et les paiements. Les documents, notes, comptes et l’historique restent privés.</p>
+ <label>Contenu<select id="scopeShare"><option value="month">${label(m)} seulement</option><option value="full">Tous les mois et projets</option></select></label>
+ <small>La copie ne se met pas à jour. Une fois transmise, elle ne peut pas être retirée. Toute personne ayant le fichier et son code peut la lire.</small>
+ <button class="primary" id="createCopy">Créer l’invitation</button><div id="copyStatus" role="status"></div></div>`)
+ $('#createCopy').onclick=async e=>{
+  const full=$('#scopeShare').value==='full',status=$('#copyStatus')
+  e.target.disabled=true
+  try{
+   const {code,payload}=await makeCopy(snapshot(data,m,full))
+   if(!dialog.open||!status.isConnected)return
+   const url=location.origin+location.pathname+'?invitation'
+   const file=new File(['MAP1.'+payload],'MAP-'+(full?'budget':m)+'.map',{type:'application/octet-stream'})
+   const fileUrl=URL.createObjectURL(file)
+   modal('Invitation prête',`<div class="invite"><b>${full?'Tous les mois et projets':label(m)} · Lecture seule</b>
+   <p>1. Transmets le fichier chiffré et l’adresse d’ouverture à ton invité.</p>
+   <a class="primary" id="saveMap" download="${file.name}" href="${fileUrl}">Télécharger le fichier .map</a>
+   <button id="copyURL" class="soft">Copier l’adresse d’ouverture</button>
+   <small style="overflow-wrap:anywhere">${esc(url)}</small>
+   <p>2. Communique ce code séparément, par exemple par téléphone ou dans une autre messagerie.</p>
+   <code>${code}</code><button id="copyCode" class="primary">Copier le code invité</button>
+   <small>Conserve le code avant de fermer cette fenêtre. Ta clé personnelle reste privée.</small><span role="status" id="copyMsg"></span></div>`)
+   dialog.addEventListener('close',()=>{URL.revokeObjectURL(fileUrl);if(dialog.querySelector('#copyCode'))dialog.innerHTML=''},{once:true})
+   for(const [id,value] of [['copyCode',code],['copyURL',url]]){
+    $('#'+id).onclick=async()=>{
+     try{await navigator.clipboard.writeText(value);$('#copyMsg').textContent=id==='copyCode'?'Code copié':'Adresse copiée'}
+     catch{$('#copyMsg').textContent='Sélectionne le texte pour le copier manuellement.'}
+    }
+   }
+   if(navigator.canShare?.({files:[file]})){
+    const send=document.createElement('button')
+    send.textContent='Partager le fichier';send.className='soft'
+    $('#saveMap').after(send)
+    send.onclick=()=>navigator.share({files:[file],text:'Ouvre ce budget sur '+url}).catch(()=>{})
+   }
+  }catch{status.textContent='Impossible de créer la copie. Vérifie ton navigateur.';e.target.disabled=false}
+ }
+}
+async function readMap(text,code){
+ if(!text.startsWith('MAP1.'))throw Error()
+ return unseal(await openKey(code),text.slice(5))
+}
+function join(){
+ modal('Ouvrir une invitation',`<form id="acceptMap" class="invite"><p>Choisis le fichier .map et colle le code reçu séparément. Ton budget personnel restera intact.</p>
+ <label>Invitation<input type="file" id="mapFile" required accept=".map,application/octet-stream"></label>
+ <label>Code invité<input type="password" id="mapCode" required autocomplete="off"></label>
+ <button class="primary">Consulter le budget</button><span class="neg" id="mapError" role="alert"></span></form>`)
+ $('#acceptMap').onsubmit=async e=>{
+  e.preventDefault()
+  const file=$('#mapFile').files[0],msg=$('#mapError')
+  try{
+   if(!file||file.size>32*1024*1024)throw Error()
+   const db=await readMap(await file.text(),$('#mapCode').value)
+   if(!msg.isConnected||!dialog.open)return
+   $('#mapCode').value=''
+   dialog.close();dialog.innerHTML=''
+   viewCopy(db,db.month)
+  }catch{msg.textContent='Ouverture impossible. Vérifie le fichier .map et le code invité.'}
+ }
+}
+function viewCopy(db,month){
+ const t=totals(db,month)
+ $('header').innerHTML=`<div class="bar"><div class="brand"><img src="icon-192.png" alt=""><strong>MAP<small>by Buntu</small></strong></div>${btn('exitCopy','Quitter','X','soft')}</div>`
+ $('main').innerHTML=`<div class="pair title"><h1>Budget partagé</h1><span class="tag">Copie · Lecture seule</span></div>
+ <div class="grid"><div class="stack"><section class="hero">${scene}<small>Reste estimé · ${label(month)}</small><div class="amount">${money(t.balance)}</div><div>Revenus · ${money(t.income)}<br>Dépenses · ${money(t.expense)}</div></section>
+ <section class="card"><label>Mois consulté<input type="month" id="guestMonth" value="${month}"></label><p>Cette copie ne se synchronise pas avec le budget d’origine.</p>
+ ${db.goals.map(g=>`<p>${esc(g.name)} · ${money(g.saved)} sur ${money(g.cost)}</p>`).join('')}</section></div>
+ <section class="card"><h2>Opérations</h2>${t.rows.map(e=>`<div class="line"><span class="grow">${esc(e.name)}<small>${esc(e.cat)} · ${esc(types[e.kind])}</small></span><span class="end"><b>${money(e.value)}</b><small>${e.actual==null?'Prévu':'Réel'}</small></span></div>`).join('')||'<p>Aucune opération dans cette copie pour ce mois.</p>'}</section></div>`
+ $('#guestMonth').onchange=e=>{if(monthOK(e.target.value))viewCopy(db,e.target.value)}
+}
 if(blank)render()
-else lockScreen()
+else{
+ lockScreen()
+ if(window.location?.search==='?invitation')join()
+}
