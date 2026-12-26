@@ -114,3 +114,15 @@ db.entries=[]
 assert.equal(check().status,'check')
 console.log('OK · échéances, épargne, réserve, cumul des projets et mois manquants')
 `,{assert,console})
+vm.runInNewContext(`
+const lines=parseTicket('Article;Quantité;Prix unitaire;Remise\\nTomate;2;3,05;0,50\\nAvocat 3*1,29 3,87')
+assert.equal(ticketSum(lines),947)
+assert.throws(()=>parseTicket('Total 8,39'))
+const shop={receipts:[{date:'2026-02-01',rows:lines},{date:'2026-02-02',rows:parseTicket('Tomate;1;3,50')}]}
+const a1=products(shop,m)
+assert.equal(a1[0].q,3);assert.equal(a1[0].p,350);assert.equal(a1[1].q,0)
+shop.baskets={[m]:{items:[{name:'TOMATE',p:250,q:5}]}}
+assert.equal(products(shop,m)[0].p,250)
+assert.equal(products(shop,shift(m,1))[0].p,350)
+console.log('OK · ticket, remise, prix, récurrence et panier par mois')
+`,context)

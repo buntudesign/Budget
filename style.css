@@ -121,3 +121,8 @@ dialog.drawer{margin:0;height:100dvh;max-height:100dvh;width:min(345px,90vw);bor
 .verdict.bad{background:#ffede9;color:#852e20}.verdict.check{background:#fff3dc;color:#734711}
 .verdict p{margin:5px 0 0}.verdict small{color:inherit;display:block;margin-top:8px}.verdict summary{color:inherit;font-size:14px}
 .schedule{max-height:360px;overflow:auto}#feasible .verdict{margin:0}
+.food{display:grid;grid-template-columns:minmax(0,1fr) 15% 21% 20%;gap:5px;align-items:center;padding:9px 0;font-size:13px;border-bottom:1px solid #e0eae7;overflow-wrap:anywhere}
+.food[hidden]{display:none}.food input{width:100%;min-width:0;padding:9px 3px;text-align:center;font-size:15px}.food output{text-align:right;font-weight:600}.food small{display:block;font-size:11px}
+#foodList{max-height:37dvh;overflow:auto;margin-bottom:12px}
+#ticketText{width:100%;border:1px solid #b5cdcb;border-radius:10px;padding:10px;font-size:16px}
+#ticketError{color:#a53824}dialog summary{cursor:pointer;padding:14px 0;border-bottom:1px solid #e0eae7}

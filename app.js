@@ -108,7 +108,7 @@ function render(){
 function goMonth(date){if(monthOK(date)){m=date;render()}}
 function go(n){page=n;cat=kind=search='';window.scrollTo(0,0);render()}
 function modal(title,html,save,extra='',action='Enregistrer'){
- dialog.className=''
+ dialog.oninput=null;dialog.scrollTop=0;dialog.className=''
  dialog.innerHTML=`<div class="pair"><h2>${title}</h2>${btn('close','','X','','Fermer')}</div>${save?`<form><div class="fields">${html}</div><div class="actions">${extra}<button class="primary">${action}</button></div></form>`:html}`
  if(save)$('form').onsubmit=e=>{e.preventDefault();save(Object.fromEntries(new FormData(e.target)))}
  if(!dialog.open)dialog.showModal()
@@ -198,6 +198,10 @@ document.addEventListener('click',e=>{
  case 'exitCopy':location.replace(location.pathname);break
  case 'join':join();break
  case 'invite':invite();break
+ case 'basket':basket();break
+ case 'tickets':ticketBook();break
+ case 'newTicket':newTicket();break
+ case 'editCost':edit(entry);break
  case 'menu':menu();break
  case 'docs':papers();break
  case 'blank':switchMode(true);break
@@ -210,7 +214,7 @@ document.addEventListener('click',e=>{
  case 'open':goMonth(i);go(1);break
  case 'group':go(1);cat=categories()[+i]||'';kind='expense';render();break
  case 'add':edit();break
- case 'edit':if(isCard(entry))compose(entry);else if(entry.included)compose(rows.find(e=>e.composed));else edit(entry);break
+ case 'edit':if(isCard(entry))compose(entry);else if(entry.included)compose(rows.find(e=>e.composed));else if(entry.cat==='Courses'&&entry.kind==='expense')basket(entry);else edit(entry);break
  case 'manual':edit(entry);break
  case 'tick':point(entry,button);break
  case 'chat':chat();break
@@ -273,6 +277,12 @@ function lockScreen(){
     encrypted=await res.text()
    }
    const db=await unseal(k,encrypted)
+   if(previous!==null&&!db.receipts&&db.entries.some(x=>x.id==='ligne-17'&&x.cat==='Courses')){
+    try{
+     const initial=await unseal(k,await (await fetch('./budget.enc')).text())
+     if(initial.receipts)db.receipts=initial.receipts
+    }catch{toast('Tickets indisponibles. Réessayez en ligne.')}
+   }
    vaultKey=k;data=db;m=db.month;pass.value='';render()
   }catch{msg.textContent='Ouverture impossible. Vérifiez la clé, la connexion et le stockage local.'}
  }
@@ -289,6 +299,7 @@ function menu(){
  ${btn('private','Mon budget privé','LockKeyhole',blank?'':'active')}
  ${btn('blank','Version vide','LayoutDashboard',blank?'active':'')}
  </div>${open?`<hr><div class="stack">${btn('docs','Importer des documents','Upload','primary')}
+ ${btn('basket','Courses · Mes articles','ShoppingCart','soft')}
  ${btn('invite','Inviter une personne','ArrowLeftRight','soft')}
  ${btn('chat','Discuter avec MAP','Lightbulb')}${btn('amex','American Express','CreditCard')}${btn('opening','Solde de début de mois','Wallet')}
  ${pages.map((n,i)=>btn('page:'+i,n,tabs[i],page===i?'active':'')).join('')}
@@ -342,7 +353,7 @@ function papers(){
  <small>PDF, photo ou CSV · 20 Mo par fichier</small>
  <input id="papers" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,.csv"></label>
  <div id="selection"></div><button id="submitDocs" class="primary" type="button" disabled>Confirmer l’import</button>
- <small>Enregistrement local. Les montants sont à saisir manuellement.</small>
+ <small>Enregistrement local. Pour extraire les articles d’un CSV ou d’un texte, utilisez Courses.</small>${btn('newTicket','Importer les articles d’un ticket','ShoppingCart','soft')}
  <p role="status" id="feedback"></p><div id="library"></div>`)
  const input=$('#papers'),feedback=$('#feedback'),list=$('#library'),period=$('[name=period]'),category=$('[name=doctype]')
  async function refresh(){
@@ -676,3 +687,147 @@ else{
  lockScreen()
  if(window.location?.search==='?invitation')join()
 }
+
+function products(db,month){
+ const catalog=new Map()
+ for(const ticket of [...(db.receipts||[])].sort((a,b)=>a.date.localeCompare(b.date))){
+  const seen=new Set()
+  for(const [name,q,p] of ticket.rows){
+   const item=catalog.get(name)||{name,count:0,volume:0}
+   if(!seen.has(name))item.count++
+   seen.add(name);item.volume+=q;item.p=p;item.date=ticket.date;catalog.set(name,item)
+  }
+ }
+ for(const item of catalog.values())item.q=item.count>=2?item.volume:0
+ for(const x of db.baskets?.[month]?.items||[]){
+  const item=catalog.get(x.name)||{name:x.name,count:0,volume:0}
+  catalog.set(x.name,{...item,...x})
+ }
+ return [...catalog.values()].sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name,'fr'))
+}
+const ticketSum=rows=>rows.reduce((s,[n,q,p,d])=>s+q*p-d,0)
+const shortDate=d=>d.split('-').reverse().join('/')
+function parseTicket(txt){
+ const rows=[]
+ for(const [i,raw] of txt.trim().split(/\r?\n/).entries()){
+  const line=raw.trim().replace(/ *€$/,'')
+  if(!line||/^article[;\t]/i.test(line))continue
+  let [n,q,p,d='0',extra]=line.split(/[;\t]/).map(s=>s.trim())
+  if(q===undefined){
+   const hit=line.match(/^\*?(.+?)\s+(?:(\d+)\s*[*x×]\s*(\d+[,.]\d\d)\s+)?(\d+[,.]\d\d)$/i)
+   if(hit&&!/^(total|sous.total|tva|carte|rendu|remise|paiement|espèces)\b/i.test(hit[1])){
+    n=hit[1];q=hit[2]||'1';p=hit[3]||hit[4];d=((q*cents(p)-cents(hit[4]))/100).toFixed(2)
+   }
+  }
+  const price=x=>/^\d{1,6}([.,]\d\d?)?$/.test(x)
+  if(!n||n.length>120||extra!==undefined||!/^[1-9]\d{0,3}$/.test(q)||!price(p)||!price(d)||cents(d)>+q*cents(p)||rows.length>=500)throw Error('Ligne '+(i+1)+' à corriger. Gardez uniquement les articles, sans les totaux (500 lignes maximum).')
+  rows.push([n.toUpperCase().replace(/\s+/g,' ').replace(/ *\.{2,}$/,'…'),+q,cents(p),cents(d)])
+ }
+ if(!rows.length)throw Error('Ajoutez au moins un article.')
+ return rows
+}
+function receiptLines(rows){
+ return rows.map(([n,q,p,d])=>`<div class="line"><span class="grow"><b>${esc(n)}</b><small>${q} × ${money(p)}${d?' − '+money(d):''}</small></span><b>${money(q*p-d)}</b></div>`).join('')
+}
+function ticketBook(){
+ const list=[...(data.receipts||[])].sort((a,b)=>b.date.localeCompare(a.date))
+ modal('Mes tickets',`${btn('basket','Panier','ShoppingCart','soft')} ${btn('newTicket','Importer un ticket','Upload','primary')}<p>${list.length} ticket(s) · ${money(list.reduce((s,t)=>s+ticketSum(t.rows),0))}</p>${list.map(t=>`<details><summary>${shortDate(t.date)} · ${esc(t.store)} · <b>${money(ticketSum(t.rows))}</b></summary><p>N° ${esc(t.ref)} · ${t.rows.length} lignes</p>${receiptLines(t.rows)}</details>`).join('')}`)
+}
+function newTicket(){
+ modal('Nouveau ticket',`<div class="fields">${field('date','Date',new Date().toLocaleDateString('sv-SE'),'type="date" required')}${field('shop','Magasin','','maxlength="60" required')}</div>
+ <label class="pick">Choisir un fichier CSV ou TXT<input id="ticketFile" type="file" accept=".csv,.txt,.tsv"></label>
+ <p class="small">Une ligne par produit, au format Article;Quantité;Prix unitaire;Remise. Remise facultative. Pour une photo, copiez les lignes d’articles depuis l’image et collez-les ici.</p>
+ <textarea id="ticketText" aria-label="Articles" placeholder="Tomates;2;2,49&#10;Avocat 3*1,29 3,87" rows="6"></textarea>
+ <p id="ticketError" role="alert"></p><div class="pair">${btn('basket','Retour')}<button class="primary" id="checkTicket">Vérifier le ticket</button></div><div id="ticketCheck"></div>`)
+ const area=$('#ticketText'),check=$('#ticketCheck'),error=$('#ticketError')
+ dialog.oninput=()=>{check.innerHTML='';error.textContent=''}
+ $('#ticketFile').onchange=async e=>{
+  try{const file=e.target.files[0];if(!file||file.size>1000000)throw Error();area.value=await file.text();check.innerHTML=''}catch{error.textContent='Fichier illisible ou supérieur à 1 Mo.'}
+ }
+ $('#checkTicket').onclick=()=>{
+  try{
+   const date=$('[name=date]').value,store=$('[name=shop]').value.trim(),rows=parseTicket(area.value)
+   if(!store||!monthOK(date.slice(0,7)))throw Error('Indiquez le magasin et la date.')
+   if(data.receipts?.some(t=>t.date===date&&JSON.stringify(rows)===JSON.stringify(t.rows)))throw Error('Ce ticket existe déjà.')
+   check.innerHTML=`<hr><b>${rows.length} lignes · ${money(ticketSum(rows))}</b><p class="small">Comparez au ticket. Les prix de référence sont actualisés par libellé identique. Vos paniers enregistrés restent inchangés.</p>${receiptLines(rows)}<button id="saveTicket" class="primary">Confirmer l’import</button>`
+   $('#saveTicket').onclick=async()=>{
+    const old=data
+    await change('Ticket · '+store+' · '+money(ticketSum(rows)),d=>(d.receipts??=[]).push({date,store,ref:uid().slice(0,8),rows}))
+    if(data!==old)basket()
+   }
+   check.scrollIntoView({block:'start'})
+  }catch(e){error.textContent=e.message}
+ }
+}
+
+function basket(entry){
+ const arr=products(data,m),history=products({...data,baskets:{}},m)
+ const targets=rawItems(data,m).filter(e=>e.cat==='Courses'&&e.kind==='expense')
+ const old=data.baskets?.[m],chosen=entry||targets.find(x=>x.id===old?.id)||targets[0]
+ modal('Courses · '+label(m),`<div class="pair">${btn('tickets','Tickets ('+(data.receipts?.length||0)+')','ReceiptText','soft')}${btn('newTicket','Importer','Upload','soft')}${entry?btn('editCost:'+rows.indexOf(entry),'Opération','Pencil'):''}</div>
+ <p class="small">Le panier proposé cumule les quantités des produits vus sur au moins deux tickets. Vérifiez les formats abrégés et adaptez les quantités pour ce mois.</p>
+ <div class="pair"><b id="basketTotal"></b><button type="button" class="soft" id="addFood">+ Article</button></div>
+ <div class="fields"><input id="findFood" type="search" placeholder="Rechercher" aria-label="Rechercher un article"><select id="foodFilter" aria-label="Afficher"><option value="active">Mon panier</option><option value="all">Tous (${arr.length})</option><option value="often">Récurrents (${arr.filter(x=>x.count>=2).length})</option></select></div>
+ <form id="groceries"><div class="food"><b>Article</b><b>Qté</b><b>Prix (€)</b><b>Total</b></div><div id="foodList"></div>
+ ${amount('third','Part payée par un tiers',old?.third||0)}
+ <p id="netFood"></p>
+ ${targets.length?select('target','Ligne à remplacer ce mois',targets.map(t=>opt(esc(t.id),esc(t.name)+' · '+money(t.plan)+(t.actual!=null?' (déjà payée)':''),chosen?.id)).join('')):'<p class="small">Appliquer créera une ligne Courses pour ce mois.</p>'}
+ <div class="actions"><button class="soft" value="save">Garder le panier</button><button class="primary" value="apply">Appliquer au budget</button></div></form>`)
+ const list=$('#foodList'),filter=$('#foodFilter'),query=$('#findFood'),form=$('#groceries')
+ let net=0
+ function sum(){
+  let total=0
+  for(const [i,row] of [...list.children].entries()){
+   const q=+row.querySelector('.qty').value,p=cents(row.querySelector('.price').value)
+   total+=q*p;row.querySelector('output').textContent=money(q*p)
+  }
+  $('#basketTotal').textContent='Panier · '+money(total)
+  net=total-cents(form.elements.third.value)
+  $('#netFood').textContent='À prévoir · '+money(net)
+ }
+ function show(){
+  for(const [i,row] of [...list.children].entries()){
+   const x=arr[i],term=query.value.trim().toUpperCase()
+   row.hidden=term?!x.name.includes(term):filter.value==='often'?x.count<2:filter.value==='active'&&!x.q
+  }
+  sum()
+ }
+ function paint(){
+  list.innerHTML=arr.map(({name,q,p,count},i)=>{
+   const recent=history.find(x=>x.name===name)
+   return `<div class="food"><span>${esc(name)}<small>${count?count+' ticket(s) · '+money(recent.p):'Ajout manuel'}</small>${recent&&p!==recent.p?'<button type="button" class="soft" data-price="'+recent.p+'">Dernier prix</button>':''}</span>
+   <input aria-label="Quantité ${esc(name)}" class="qty" type="number" min="0" max="9999" required value="${q}">
+   <input aria-label="Prix ${esc(name)}" class="price" inputmode="decimal" pattern="[0-9]{1,6}([,.][0-9]{1,2})?" required value="${(p/100).toFixed(2).replace('.',',')}"><output></output></div>`
+  }).join('')||'<p>Ajoutez un article ou importez un ticket.</p>'
+  show()
+ }
+ function capture(){
+  for(const [i,row] of [...list.children].entries()){
+   arr[i].q=+row.querySelector('.qty').value;arr[i].p=cents(row.querySelector('.price').value)
+  }
+ }
+ list.onclick=e=>{if(e.target.dataset.price){e.target.closest('.food').querySelector('.price').value=e.target.dataset.price/100;e.target.remove();sum()}}
+ form.oninput=sum;query.oninput=show;filter.onchange=()=>{query.value='';capture();show()}
+ $('#addFood').onclick=()=>{
+  if(!form.reportValidity())return
+  const name=prompt('Nom de l’article')?.trim().toUpperCase()
+  if(!name||name.length>120)return
+  capture()
+  if(!arr.some(x=>x.name===name))arr.unshift({name,q:1,p:0,count:0})
+  query.value=name;paint();list.querySelector('.food:not([hidden]) .price').select()
+ }
+ form.onsubmit=async e=>{
+  e.preventDefault();capture();sum()
+  if(net<0||net>1e11||!Number.isSafeInteger(net))return alert('Vérifiez les prix et la participation.')
+  const target=targets.find(t=>t.id===form.elements.target?.value),apply=e.submitter?.value==='apply'
+  if(apply&&target?.actual!=null)return alert('Cette opération a déjà été payée. Vous pouvez garder le panier séparément.')
+  if(apply&&!confirm(label(m)+' · '+(target?'Remplacer '+money(target.plan):'Créer la dépense')+' par '+money(net)+' ?'))return
+  const id=target?.id||uid()
+  await change('Panier · '+label(m)+(apply?' · budget mis à jour':' · enregistré'),d=>{
+   d.baskets??={};d.baskets[m]={items:arr.map(({name,p,q})=>({name,p,q})),third:cents(form.elements.third.value),id}
+   if(apply)d.entries.push(monthLine(target||{id,cat:'Courses',name:'Courses',kind:'expense',flex:true,day:0,actual:null,note:''},{plan:net}))
+  })
+ }
+ paint()
+}
+
