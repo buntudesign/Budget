@@ -1,10 +1,10 @@
 # Clair • Budget du foyer
 
-Application web installable, en français et en euros. Les exemples sont fictifs.
+Application web installable, en français et en euros. L’ouverture exige une clé privée distincte du dépôt. Le fichier budget.enc contient uniquement des données chiffrées.
 
 ## Démarrer
 
-Servez ce dossier avec `python3 -m http.server 8080`, puis ouvrez http://localhost:8080. Aucun outil de compilation requis. Pour une installation mobile, hébergez le dossier sur un site HTTPS de confiance, idéalement sur une origine dédiée. GitHub Pages peut servir la racine de la branche main. Sur iPhone, ouvrez le site dans Safari, choisissez Partager puis Sur l’écran d’accueil. Lancez l’application installée avant d’importer votre budget.
+Servez ce dossier avec `python3 -m http.server 8080`, puis ouvrez http://localhost:8080. Aucun outil de compilation requis. Pour une installation mobile, hébergez le dossier sur un site HTTPS de confiance, idéalement sur une origine dédiée. GitHub Pages peut servir la racine de la branche main. Sur iPhone, ouvrez le site dans Safari, choisissez Partager puis Sur l’écran d’accueil. Lancez l’application installée puis choisissez le fichier de clé ou collez son contenu. La clé est demandée à chaque réouverture.
 
 ## Utilisation
 
@@ -16,6 +16,6 @@ Servez ce dossier avec `python3 -m http.server 8080`, puis ouvrez http://localho
 
 ## Confidentialité et maintenance
 
-Les données restent dans le stockage local du navigateur. Les sites partageant la même origine peuvent y accéder. Ni synchronisation ni chiffrement intégré. Gardez les exports privés et hors du dépôt. La suppression des données du site efface le budget. Le cache hors ligne contient uniquement les ressources statiques. Incrémentez la version du cache dans sw.js lors des mises à jour.
+La copie initiale et les modifications locales sont chiffrées par AES-GCM avec une clé aléatoire de 256 bits. Les modifications restent sur cet appareil et ne sont pas synchronisées. Utilisez uniquement un hébergement de confiance. Quiconque possède la clé peut lire la copie initiale, y compris les versions conservées par Git. Les sauvegardes JSON sont en clair. Gardez les exports privés et hors du dépôt. La suppression des données du site efface le budget. Le cache hors ligne contient uniquement les ressources statiques. Incrémentez la version du cache dans sw.js lors des mises à jour.
 
 Exécutez les tests avec `node tests.cjs`. Les montants sont calculés en centimes. Icônes Lucide sous licence jointe.

@@ -7,7 +7,8 @@ function querySelector(q){
  return dom.get(q)
 }
 const context={assert,console,crypto,document:{querySelector,addEventListener(){}},navigator:{},window:{scrollTo(){},addEventListener(){}},localStorage:{getItem(){},setItem(){}}}
-vm.runInNewContext(['icons.js','engine.js','app.js'].map(read).join('\n')+`
+vm.runInNewContext(['icons.js','engine.js','vault.js','app.js'].map(read).join('\n')+`
+data.entries.push({id:"test",name:"Test",cat:"Test",kind:"expense",start:m,step:1,plan:100})
 for(let i=0;i<5;i++){go(i);assert($('main').innerHTML.includes(pages[i]))}
 edit(rows[0]);goalEdit();settings()
 const db=fresh(),jan='2030-01',feb=shift(jan,1),mar=shift(jan,2),apr=shift(jan,3)

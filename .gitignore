@@ -1,0 +1,5 @@
+Cle*.txt
+*.json
+*.xlsx
+*.pdf
+.env*

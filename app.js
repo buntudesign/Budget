@@ -12,28 +12,14 @@ const defaults=['Revenus','Revenus exceptionnels','Logement et énergie','Crédi
 const colors=['#128573','#e7a65a','#7290d1','#b58ccf','#de7562','#8aa673','#67b2bc','#b8a183']
 const pict=e=>e.kind==='income'?'Banknote':e.kind==='transfer'?'ArrowLeftRight':(/loyer|logement/i.test(e.cat)?'House':/course|achat/i.test(e.cat)?'ShoppingCart':/transp|voiture/i.test(e.cat)?'Car':/crédit|carte/i.test(e.cat)?'CreditCard':/télécom/i.test(e.cat)?'Wifi':/loisirs|sorties/i.test(e.cat)?'Utensils':/assurance|santé/i.test(e.cat)?'HeartPulse':/cloud|abonnem/i.test(e.cat)?'Laptop':'ReceiptText')
 function fresh(){return {version:1,month:today(),entries:[],goals:[],reserve:0,log:[]}}
-function sample(){
- const b=fresh();b.demo=true
- const m=b.month
- for(const [name,cat,price,day,flex] of [
- ['Salaire principal',0,2350,1],['Second salaire',0,1860,3],['Loyer',2,990,5],['Électricité',2,118,6],['Assurance habitation',9,34,7],['Assurance auto',9,71,7],['Courses du foyer',5,560,8,true],['Transports',10,178,9],['Crédit auto',3,295,10],['Internet et mobiles',12,68,11],['Cinéma et sorties',20,195,14,true],['Services vidéo',14,54,18,true],['Garde et activités',6,340,19],['Achats divers',24,220,22,true]]){
- const id=uid(),e={name,cat:defaults[cat],plan:price*100,day,flex:!!flex,id,kind:cat?'expense':'income',start:shift(m,-2),step:1}
- b.entries.push(e)
- if(day<=7)b.entries.push({...e,start:m,end:m,single:true,actual:e.plan})
- }
- b.goals.push({name:'Nouvelle voiture',id:uid(),due:shift(m,11),cost:1800000,saved:540000})
- b.reserve=10000
- return b
-}
-const key='clair-v1'
-let data,readError=false
-try{data=validate(JSON.parse(localStorage.getItem(key)||'null')||sample())}catch{data=sample();readError=true}
+const key='clair-private-v1'
+let data=fresh(),readError=false
 let m=data.month,page=0,search='',cat='',kind='',rows=[],timer,undo=null
 function toast(t){clearTimeout(timer);$('#toast').textContent=t;timer=setTimeout(()=>$('#toast').textContent='',3200)}
-function change(description,fn){
+async function change(description,fn){
  const d=structuredClone(data)
  fn(d);d.month=m;d.log.unshift({date:now(),text:description.slice(0,200)})
- try{validate(d);localStorage.setItem(key,JSON.stringify(d))}catch{alert('Enregistrement impossible. Vérifiez les champs ou le stockage du navigateur.');return}
+ try{await persist(d)}catch{alert('Enregistrement impossible. Vérifiez les champs ou le stockage du navigateur.');return}
  undo=data;data=d;dialog.close();render();toast('Enregistré sur cet appareil')
 }
 const categories=()=>[...new Set([...defaults,...data.entries.map(e=>e.cat)])]
@@ -155,7 +141,7 @@ function goalEdit(g){
  },g?btn('delgoal:'+data.goals.indexOf(g),'Retirer','Trash2','danger'):'')
 }
 function settings(){
- modal('Mes données',`<p>Budget ${data.demo?'de démonstration':'personnel'} enregistré dans ce navigateur uniquement. Sauvegardez-le avant de changer d’appareil ou de supprimer les données du site.</p>
+ modal('Mes données',`${btn('lock','Verrouiller','','soft')}<p>Budget ${data.demo?'de démonstration':'personnel'} chiffré dans ce navigateur. Les changements restent sur cet appareil. Sauvegardez-le avant de changer d’appareil ou de supprimer les données du site.</p>
  <div class="stack sp">${btn('import','Importer un budget JSON','Upload','primary')}${btn('export','Sauvegarder en JSON','Download','soft')}${btn('reset','Créer un budget vide','Plus','soft')}${undo?btn('undo','Annuler le dernier changement','History','soft'):''}</div>
  <input id="upload" hidden type="file" accept=".json,application/json">
  <p class="small">Le fichier de sauvegarde contient vos informations en clair. Conservez-le en lieu sûr. Aucune synchronisation bancaire.</p>
@@ -169,8 +155,8 @@ function settings(){
  }catch{alert('Fichier invalide. Choisissez une sauvegarde JSON de Clair.')}
  }
 }
-function replaceData(incoming){
- try{localStorage.setItem(key,JSON.stringify(incoming))}catch{return alert('Stockage indisponible.')}
+async function replaceData(incoming){
+ try{await persist(incoming)}catch{return alert('Stockage indisponible.')}
  undo=data;data=incoming;m=data.month;readError=false;dialog.close();go(0)
 }
 document.addEventListener('click',e=>{
@@ -178,6 +164,7 @@ document.addEventListener('click',e=>{
  const [action,i]=button.dataset.do.split(':'),entry=rows[i]
  switch(action){
  case 'close':dialog.close();break
+ case 'lock':location.reload();break
  case 'settings':settings();break
  case 'prev':goMonth(shift(m,-1));break
  case 'next':goMonth(shift(m,1));break
@@ -206,7 +193,44 @@ document.addEventListener('click',e=>{
  case 'undo':if(undo&&confirm('Restaurer la version précédente ?')){replaceData(undo);undo=null}break
  }
 })
-window.addEventListener('storage',e=>{if(e.key===key)location.reload()})
+window.addEventListener('storage',e=>{if(e.key===key||e.key===null)location.reload()})
 if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').catch(()=>toast('Mode hors connexion indisponible'))
-render()
-
+let vaultKey=null,previous=null
+async function persist(db){
+ const encrypted=await seal(vaultKey,validate(db))
+ if(localStorage.getItem(key)!==previous)throw Error('Budget modifié ailleurs')
+ localStorage.setItem(key,encrypted)
+ previous=encrypted
+}
+function lockScreen(){
+ $('main').innerHTML=`<section class="card" style="max-width:440px;margin:9vh auto"><h1>Clair</h1>
+ <h2>Mon budget privé</h2><p class="small">Choisissez votre fichier de clé ou collez son contenu. La clé reste sur votre appareil.</p>
+ <form class="stack"><label class="soft" style="padding:14px;border-radius:12px;cursor:pointer;text-align:center">Choisir mon fichier de clé<input id="keyfile" hidden type="file" accept=".txt,text/plain"></label>
+ <label>Clé personnelle<input type="password" id="pass" autocomplete="off" required style="width:100%"></label>
+ <button class="primary">Ouvrir mon budget</button>
+ <span id="error" class="neg" role="alert"></span></form></section>`
+ const form=$('form'),pass=$('#pass')
+ $('#keyfile').onchange=async e=>{
+  const file=e.target.files[0];if(!file)return
+  try{pass.value=(await file.text()).trim();form.requestSubmit()}catch{$('#error').textContent='Fichier illisible.'}
+ }
+ form.onsubmit=async e=>{
+  e.preventDefault()
+  const msg=$('#error')
+  if(!crypto.subtle){msg.textContent='Ouvrez Clair sur une connexion HTTPS.';return}
+  msg.textContent='Ouverture…'
+  try{
+   const k=await openKey(pass.value)
+   previous=localStorage.getItem(key)
+   let encrypted=previous
+   if(encrypted===null){
+    const res=await fetch('./budget.enc')
+    if(!res.ok)throw Error()
+    encrypted=await res.text()
+   }
+   const db=await unseal(k,encrypted)
+   vaultKey=k;data=db;m=db.month;pass.value='';render()
+  }catch{msg.textContent='Ouverture impossible. Vérifiez la clé, la connexion et le stockage local.'}
+ }
+}
+lockScreen()
