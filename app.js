@@ -202,6 +202,7 @@ document.addEventListener('click',e=>{
  case 'tickets':ticketBook();break
  case 'newTicket':newTicket();break
  case 'editCost':edit(entry);break
+ case 'refresh':refreshMap();break
  case 'menu':menu();break
  case 'docs':papers();break
  case 'blank':switchMode(true);break
@@ -296,6 +297,7 @@ function switchMode(empty){
 function menu(){
  const open=blank||vaultKey
  modal('MAP',`<div class="stack">
+ ${btn('refresh','<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10a9 9 0 1 0-2 8M21 4v6h-6"/></svg>Rafraîchir l’application','','soft')}
  ${btn('private','Mon budget privé','LockKeyhole',blank?'':'active')}
  ${btn('blank','Version vide','LayoutDashboard',blank?'active':'')}
  </div>${open?`<hr><div class="stack">${btn('docs','Importer des documents','Upload','primary')}
@@ -832,3 +834,48 @@ function basket(entry){
  paint()
 }
 
+function waitForVersion(reg){
+ const worker=reg.installing||reg.waiting||reg.active
+ if(!worker)return Promise.reject(Error('Installation indisponible'))
+ return new Promise((resolve,reject)=>{
+  function check(){
+   if(worker.state==='activated'||worker.state==='redundant'){
+    worker.removeEventListener('statechange',check)
+    if(worker.state==='activated')resolve()
+    else reject(Error('Installation interrompue'))
+   }
+  }
+  worker.addEventListener('statechange',check)
+  check()
+ })
+}
+async function checkVersion(sw){
+ if(!sw)return
+ const reg=await sw.getRegistration()
+ if(reg){
+  await reg.update()
+  await waitForVersion(reg)
+ }else await waitForVersion(await sw.register('./sw.js',{updateViaCache:'none'}))
+}
+async function refreshMap(){
+ if(blank&&(data.openings||data.cards||temporary.size||data.entries.length||data.goals.length||data.log.length||data.receipts?.length||data.baskets)&&!confirm('Rafraîchir effacera cet essai temporaire et ses documents. Continuer ?'))return
+ if(vaultKey&&!confirm('Ton budget enregistré sera conservé. Tu devras rouvrir MAP avec ta clé. Rafraîchir ?'))return
+ if(navigator.onLine===false)return modal('Hors connexion','<p>Reconnecte-toi pour rafraîchir MAP. La version actuelle reste disponible.</p>'+btn('refresh','Réessayer','','primary'))
+ modal('Actualisation', '<p role="status" id="checkingMap">Recherche de la dernière version de MAP…</p>'+btn('close','Annuler','','soft'))
+ const status=$('#checkingMap')
+ let limit
+ try{
+  await Promise.race([checkVersion(navigator.serviceWorker),new Promise((_,fail)=>{limit=setTimeout(()=>fail(Error()),20000)})])
+  if(!dialog.open||!status.isConnected)return
+  try{sessionStorage.setItem('map-refresh','1')}catch{}
+  location.reload()
+ }catch{
+  if(dialog.open&&status.isConnected)modal('Actualisation impossible','<p>Vérifie ta connexion et réessaie. Tes données sont conservées.</p>'+btn('refresh','Réessayer','','primary'))
+ }finally{clearTimeout(limit)}
+}
+try{
+ if(sessionStorage.getItem('map-refresh')){
+  sessionStorage.removeItem('map-refresh')
+  toast('Application rafraîchie')
+ }
+}catch{}

@@ -126,3 +126,21 @@ assert.equal(products(shop,m)[0].p,250)
 assert.equal(products(shop,shift(m,1))[0].p,350)
 console.log('OK · ticket, remise, prix, récurrence et panier par mois')
 `,context)
+vm.runInNewContext(`
+;(async()=>{
+ const worker=new EventTarget()
+ worker.state='installing'
+ let updated=false,ready=false
+ const reg={installing:worker,update:async()=>{updated=true}}
+ const loading=checkVersion({getRegistration:async()=>reg}).then(()=>{ready=true})
+ await new Promise(resolve=>setImmediate(resolve))
+ assert(updated&&!ready)
+ worker.state='activated';worker.dispatchEvent(new Event('statechange'))
+ await loading
+ assert(ready)
+ worker.state='redundant'
+ await assert.rejects(waitForVersion(reg))
+ await assert.rejects(checkVersion({getRegistration:async()=>({update:async()=>{throw Error('offline')}})}))
+ console.log('OK · rafraîchissement, activation et échec réseau')
+})()
+`,Object.assign(context,{EventTarget,Event,setImmediate}))
