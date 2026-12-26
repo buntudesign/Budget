@@ -710,20 +710,46 @@ else{
  if(window.location?.search==='?invitation')join()
 }
 
-function products(db,month){
- const catalog=new Map()
- for(const ticket of [...(db.receipts||[])].sort((a,b)=>a.date.localeCompare(b.date))){
+function receiptQuantity(row){
+ const [name,q,p,d]=row
+ // OCR can turn the multiplication sign into a plus. Check the printed amount in cents.
+ const match=name.match(/^(.+?)\s+(\d{1,4})\s*\+\s*(\d+[.,]\d{2})$/)
+ if(q===1&&!d&&match&&+match[2]>1&&+match[2]*cents(match[3])===p){
+  return [match[1].replace(/ *\.{2,}$/,'…'),+match[2],cents(match[3]),0]
+ }
+ return row
+}
+function products(db,month,ticketChoice=null){
+ const catalog=new Map(),tickets=[...(db.receipts||[])].sort((a,b)=>a.date.localeCompare(b.date))
+ // Count identical lines on one receipt, never carry units into another shopping trip.
+ for(const ticket of tickets){
   const seen=new Set()
-  for(const [name,q,p] of ticket.rows){
+  for(const [name,q,p] of ticket.rows.map(receiptQuantity)){
    const item=catalog.get(name)||{name,count:0,volume:0}
-   if(!seen.has(name))item.count++
-   seen.add(name);item.volume+=q;item.p=p;item.date=ticket.date;catalog.set(name,item)
+   if(!seen.has(name)){item.count++;item.lastQty=0;seen.add(name)}
+   item.lastQty+=q;item.volume+=q;item.lastPrice=p;item.date=ticket.date
+   catalog.set(name,item)
   }
  }
- for(const item of catalog.values())item.q=item.count>=2?item.volume:0
- for(const x of db.baskets?.[month]?.items||[]){
-  const item=catalog.get(x.name)||{name:x.name,count:0,volume:0}
-  catalog.set(x.name,{...item,...x})
+ const saved=db.baskets?.[month]
+ for(const item of catalog.values()){
+  item.q=item.lastQty;item.p=item.lastPrice
+  item.selected=!saved&&(tickets.length===1||item.count>=2)
+ }
+ for(const x of saved?.items||[]){
+  const item=catalog.get(x.name)
+  if(!item){catalog.set(x.name,{...x,count:0,selected:x.selected??x.q>0});continue}
+  // Previous versions saved automatic zeroes and cumulative quantities as if entered manually.
+  item.selected=x.selected??x.q>0
+  if(x.manualQty??(x.q>0&&x.q!==item.volume))item.q=x.q
+  if(x.manualPrice??true)item.p=x.p
+ }
+ if(ticketChoice){
+  for(const item of catalog.values())item.selected=false
+  for(const [name,q,p] of ticketChoice.rows.map(receiptQuantity)){
+   const item=catalog.get(name)
+   item.q=(item.selected?item.q:0)+q;item.p=p;item.selected=true
+  }
  }
  return [...catalog.values()].sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name,'fr'))
 }
@@ -732,10 +758,12 @@ const shortDate=d=>d.split('-').reverse().join('/')
 function parseTicket(txt){
  const rows=[]
  for(const [i,raw] of txt.trim().split(/\r?\n/).entries()){
-  const line=raw.trim().replace(/ *€$/,'')
+  const line=raw.trim().replace(/ *€$/,'').replace(/([0-9]) *(?:[x×✕∗*]|fois) *(?=\d+[,.]\d{2}(?:\s|$))/ig,'$1*')
   if(!line||/^article[;\t]/i.test(line))continue
   let [n,q,p,d='0',extra]=line.split(/[;\t]/).map(s=>s.trim())
   if(q===undefined){
+   const single=line.match(/^\*?(.+?)\s+(\d+)\*(\d+[,.]\d{2})$/)
+   if(single){n=single[1];q=single[2];p=single[3]}
    const hit=line.match(/^\*?(.+?)\s+(?:(\d+)\s*[*x×]\s*(\d+[,.]\d\d)\s+)?(\d+[,.]\d\d)$/i)
    if(hit&&!/^(total|sous.total|tva|carte|rendu|remise|paiement|espèces)\b/i.test(hit[1])){
     n=hit[1];q=hit[2]||'1';p=hit[3]||hit[4];d=((q*cents(p)-cents(hit[4]))/100).toFixed(2)
@@ -749,18 +777,19 @@ function parseTicket(txt){
  return rows
 }
 function receiptLines(rows){
- return rows.map(([n,q,p,d])=>`<div class="line"><span class="grow"><b>${esc(n)}</b><small>${q} × ${money(p)}${d?' − '+money(d):''}</small></span><b>${money(q*p-d)}</b></div>`).join('')
+ return rows.map(receiptQuantity).map(([n,q,p,d])=>`<div class="line"><span class="grow"><b>${esc(n)}</b><small>${q} × ${money(p)}${d?' − '+money(d):''}</small></span><b>${money(q*p-d)}</b></div>`).join('')
 }
 function ticketBook(){
- const list=[...(data.receipts||[])].sort((a,b)=>b.date.localeCompare(a.date))
- modal('Mes tickets',`${btn('basket','Panier','ShoppingCart','soft')} <p>${list.length} ticket(s) · ${money(list.reduce((s,t)=>s+ticketSum(t.rows),0))}</p>${list.map(t=>`<details><summary>${shortDate(t.date)} · ${esc(t.store)} · <b>${money(ticketSum(t.rows))}</b></summary><p>N° ${esc(t.ref)} · ${t.rows.length} lignes</p>${receiptLines(t.rows)}</details>`).join('')}`)
+ const list=[...(data.receipts||[])].reverse().sort((a,b)=>b.date.localeCompare(a.date))
+ modal('Mes tickets',`${btn('basket','Panier','ShoppingCart','soft')} <p>${list.length} ticket(s) · ${money(list.reduce((s,t)=>s+ticketSum(t.rows),0))}</p>${list.map((t,i)=>`<details><summary>${shortDate(t.date)} · ${esc(t.store)} · <b>${money(ticketSum(t.rows))}</b></summary><p>N° ${esc(t.ref)} · ${t.rows.length} lignes · ${t.rows.reduce((s,r)=>s+receiptQuantity(r)[1],0)} articles</p><button class="soft" type="button" data-reuse="${i}">Reprendre ces quantités</button>${receiptLines(t.rows)}</details>`).join('')}`)
+ for(const button of dialog.querySelectorAll('[data-reuse]'))button.onclick=()=>basket(null,list[+button.dataset.reuse])
 }
-function basket(entry){
- const arr=products(data,m),history=products({...data,baskets:{}},m)
+function basket(entry,ticketChoice=null){
+ const arr=products(data,m,ticketChoice)
  const targets=rawItems(data,m).filter(e=>e.cat==='Courses'&&e.kind==='expense')
  const old=data.baskets?.[m],chosen=entry||targets.find(x=>x.id===old?.id)||targets[0]
  modal('Courses · '+label(m),`<div class="pair">${btn('tickets','Tickets ('+(data.receipts?.length||0)+')','ReceiptText','soft')}${entry?btn('editCost:'+rows.indexOf(entry),'Opération','Pencil'):''}</div>
- <p class="small">Le panier proposé cumule les quantités des produits vus sur au moins deux tickets. Vérifiez les formats abrégés et adaptez les quantités pour ce mois.</p>
+ <p class="small">${ticketChoice?'Quantités du ticket du '+shortDate(ticketChoice.date)+' · prix hors remises.':'Quantités du dernier achat de chaque article, sauf modification manuelle.'} Cochez les articles à prévoir ce mois-ci. Seules les lignes cochées entrent dans le total.</p>
  <div class="pair"><b id="basketTotal"></b><button type="button" class="soft" id="addFood">+ Article</button></div>
  <div class="fields"><input id="findFood" type="search" placeholder="Rechercher" aria-label="Rechercher un article"><select id="foodFilter" aria-label="Afficher"><option value="active">Mon panier</option><option value="all">Tous (${arr.length})</option><option value="often">Récurrents (${arr.filter(x=>x.count>=2).length})</option></select></div>
  <form id="groceries"><div class="food"><b>Article</b><b>Qté</b><b>Prix (€)</b><b>Total</b></div><div id="foodList"></div>
@@ -769,13 +798,16 @@ function basket(entry){
  ${targets.length?select('target','Ligne à remplacer ce mois',targets.map(t=>opt(esc(t.id),esc(t.name)+' · '+money(t.plan)+(t.actual!=null?' (déjà payée)':''),chosen?.id)).join('')):'<p class="small">Appliquer créera une ligne Courses pour ce mois.</p>'}
  <div class="actions"><button class="soft" value="save">Garder le panier</button><button class="primary" value="apply">Appliquer au budget</button></div></form>`)
  const list=$('#foodList'),filter=$('#foodFilter'),query=$('#findFood'),form=$('#groceries')
- if(!arr.some(x=>x.q))filter.value='all'
+ filter.value=ticketChoice?'active':'all'
  let net=0
  function sum(){
   let total=0
   for(const [i,row] of [...list.querySelectorAll('.food')].entries()){
    const q=+row.querySelector('.qty').value,p=cents(row.querySelector('.price').value)
-   total+=q*p;row.querySelector('output').textContent=money(q*p)
+   const selected=row.querySelector('.pickFood').checked
+   if(selected)total+=q*p
+   row.querySelector('output').textContent=money(q*p)
+   row.classList.toggle('notPlanned',!selected)
   }
   $('#basketTotal').textContent='Panier · '+money(total)
   net=total-cents(form.elements.third.value)
@@ -784,14 +816,13 @@ function basket(entry){
  function show(){
   for(const [i,row] of [...list.querySelectorAll('.food')].entries()){
    const x=arr[i],term=query.value.trim().toUpperCase()
-   row.hidden=term?!x.name.includes(term):filter.value==='often'?x.count<2:filter.value==='active'&&!x.q
+   row.hidden=term?!x.name.includes(term):filter.value==='often'?x.count<2:filter.value==='active'&&!x.selected
   }
   sum()
  }
  function paint(){
-  list.innerHTML=arr.map(({name,q,p,count},i)=>{
-   const recent=history.find(x=>x.name===name)
-   return `<div class="food"><span>${esc(name)}<small>${count?count+' ticket(s) · '+money(recent.p):'Ajout manuel'}</small>${recent&&p!==recent.p?'<button type="button" class="soft" data-price="'+recent.p+'">Dernier prix</button>':''}</span>
+  list.innerHTML=arr.map(({name,q,p,count,selected,lastQty,lastPrice,date},i)=>{
+   return `<div class="food"><span><label class="foodLabel"><input type="checkbox" class="pickFood" aria-label="Prévoir ${esc(name)}" ${selected?'checked':''}>${esc(name)}</label><small>${count?shortDate(date)+' · '+lastQty+' × '+money(lastPrice):'Ajout manuel'}</small>${count&&(p!==lastPrice||q!==lastQty)?'<button type="button" class="soft" data-last="'+i+'">Dernier achat</button>':''}</span>
    <input aria-label="Quantité ${esc(name)}" class="qty" type="number" min="0" max="9999" required value="${q}">
    <input aria-label="Prix ${esc(name)}" class="price" inputmode="decimal" pattern="[0-9]{1,6}([,.][0-9]{1,2})?" required value="${(p/100).toFixed(2).replace('.',',')}"><output></output></div>`
   }).join('')||'<p>Ajoutez un article ou utilisez Documents pour lire un ticket.</p>'
@@ -799,17 +830,30 @@ function basket(entry){
  }
  function capture(){
   for(const [i,row] of [...list.querySelectorAll('.food')].entries()){
+   arr[i].selected=row.querySelector('.pickFood').checked
    arr[i].q=+row.querySelector('.qty').value;arr[i].p=cents(row.querySelector('.price').value)
   }
  }
- list.onclick=e=>{if(e.target.dataset.price){e.target.closest('.food').querySelector('.price').value=e.target.dataset.price/100;e.target.remove();sum()}}
- form.oninput=sum;query.oninput=show;filter.onchange=()=>{query.value='';capture();show()}
+ list.onclick=e=>{
+  if(e.target.dataset.last==null)return
+  const x=arr[+e.target.dataset.last],row=e.target.closest('.food')
+  row.querySelector('.price').value=euros(x.lastPrice);row.querySelector('.qty').value=x.lastQty
+  row.querySelector('.pickFood').checked=true;e.target.remove();sum()
+ }
+ form.oninput=e=>{
+  if(e.target.matches('.qty,.price')){
+   const row=e.target.closest('.food')
+   row.querySelector('.pickFood').checked=+row.querySelector('.qty').value>0
+  }
+  sum()
+ }
+ query.oninput=show;filter.onchange=()=>{query.value='';capture();show()}
  $('#addFood').onclick=()=>{
   if(!form.reportValidity())return
   const name=prompt('Nom de l’article')?.trim().toUpperCase()
   if(!name||name.length>120)return
   capture()
-  if(!arr.some(x=>x.name===name))arr.unshift({name,q:1,p:0,count:0})
+  if(!arr.some(x=>x.name===name))arr.unshift({name,q:1,p:0,count:0,selected:true})
   query.value=name;paint();list.querySelector('.food:not([hidden]) .price').select()
  }
  form.onsubmit=async e=>{
@@ -820,7 +864,7 @@ function basket(entry){
   if(apply&&!confirm(label(m)+' · '+(target?'Remplacer '+money(target.plan):'Créer la dépense')+' par '+money(net)+' ?'))return
   const id=target?.id||uid()
   await change('Panier · '+label(m)+(apply?' · budget mis à jour':' · enregistré'),d=>{
-   d.baskets??={};d.baskets[m]={items:arr.map(({name,p,q})=>({name,p,q})),third:cents(form.elements.third.value),id}
+   d.baskets??={};d.baskets[m]={items:arr.map(({name,p,q,selected,lastQty,lastPrice})=>({name,p,q,selected,manualQty:q!==lastQty,manualPrice:p!==lastPrice})),third:cents(form.elements.third.value),id}
    if(apply)d.entries.push(monthLine(target||{id,cat:'Courses',name:'Courses',kind:'expense',flex:true,day:0,actual:null,note:''},{plan:net}))
   })
  }
@@ -996,9 +1040,7 @@ function readReceipt(txt){
    if(value){total=euroText(value[1]);break}
   }
   if(!l||/^(?:tot|sous.total|tva|cb\b|carte|rendu|especes|monnaie|paiement|date|tel|www|remise|caisse|ticket|montant|avoir|econom|article[;\t])/.test(t)||/\s[-−]\s*\d+[,.]\d\d$/.test(l)||!/[a-z]/i.test(t))continue
-  l=l.replace(/\s+(\d+)\s*[x×*]\s*(\d+[,.]\d\d)$/i,(_,q,p)=>' '+q+'*'+p+' '+euros(q*cents(p)))
-  l=l.replace(/\s+(\d+)\s*[x×*]\s*(\d+[,.]\d\d)\s+(\d+[,.]\d\d)$/i,' $1*$2 $3')
-  try{const row=parseTicket(l)[0];if(row[0].length&&rows.length<500)rows.push(row)}catch{}
+  try{const row=receiptQuantity(parseTicket(l)[0]);if(row[0].length&&rows.length<500)rows.push(row)}catch{}
  }
  return {rows,total}
 }

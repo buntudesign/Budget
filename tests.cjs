@@ -120,7 +120,7 @@ assert.equal(ticketSum(lines),947)
 assert.throws(()=>parseTicket('Total 8,39'))
 const shop={receipts:[{date:'2026-02-01',rows:lines},{date:'2026-02-02',rows:parseTicket('Tomate;1;3,50')}]}
 const a1=products(shop,m)
-assert.equal(a1[0].q,3);assert.equal(a1[0].p,350);assert.equal(a1[1].q,0)
+assert.equal(a1[0].q,1);assert.equal(a1[0].p,350);assert.equal(a1[1].q,3)
 shop.baskets={[m]:{items:[{name:'TOMATE',p:250,q:5}]}}
 assert.equal(products(shop,m)[0].p,250)
 assert.equal(products(shop,shift(m,1))[0].p,350)
@@ -163,4 +163,24 @@ assert.equal(account[1].kind,'income')
 assert.equal(account[1].value,150000)
 assert.equal(operations('02/01/2027 PRLV TEST 41,50',kinds[2],m)[0].unknown,true)
 console.log('OK · ticket, paie, facture et relevé bancaire')
+`,context)
+vm.runInNewContext(`
+for(const mark of ['*','×','x','fois']){
+ const row=readReceipt('FILET 1KG 2 '+mark+' 2,49 4,98').rows[0]
+ assert.equal(row[1],2);assert.equal(row[2],249)
+}
+const sample=readReceipt('FILET 1KG 2*2,49 4,98\\nFRUITS 10 KG 10,99\\nJUS 2+3,46 6,92\\nFRUITS 10 KG 10,99\\nTotal 33,88')
+assert.equal(sample.rows[1][1],1)
+assert.equal(sample.rows[2][1],2)
+assert.equal(sample.rows[2][2],346)
+assert.equal(readReceipt('JUS 2+3,46 7,99').rows[0][1],1)
+const older={date:'2027-01-01',rows:sample.rows},newer={date:'2027-01-02',rows:[['FILET 1KG',1,259,0]]}
+const cart={receipts:[older,newer]}
+assert.equal(products(cart,m).find(x=>x.name==='FRUITS 10 KG').q,2)
+assert.equal(products(cart,m)[0].q,1)
+assert.equal(products(cart,m,older)[0].q,2)
+cart.baskets={[m]:{items:[{name:'JUS',p:346,q:0},{name:'FILET 1KG',p:259,q:3}]}}
+assert.equal(products(cart,m).find(x=>x.name==='JUS').q,2)
+assert.equal(products(cart,m)[0].q,1)
+console.log('OK · quantités du ticket, poids, répétitions, anciennes valeurs et lecture du signe ×')
 `,context)

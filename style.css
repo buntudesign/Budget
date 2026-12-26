@@ -149,3 +149,7 @@ html,body{overscroll-behavior-y:contain}
  #docLines{max-height:34dvh}
 }
 .reviewBar #ticketSum{font-size:13px;font-weight:650;margin:0 0 6px}
+.food .foodLabel{display:flex;align-items:center;gap:6px;min-width:0;font-size:13px}
+.food input.pickFood{flex:none;width:17px;height:17px;accent-color:var(--green);margin:0;padding:0}
+.food.notPlanned output{font-weight:400;color:var(--muted)}
+.food>span{min-width:0}
