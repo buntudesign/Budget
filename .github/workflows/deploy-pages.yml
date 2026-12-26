@@ -1,0 +1,51 @@
+name: Déployer Clair sur GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: budget-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Tester le journal et les prévisions
+        run: |
+          node --check sw.js
+          node tests.cjs
+      - name: Préparer uniquement les fichiers publics et le budget chiffré
+        run: |
+          mkdir -p "$RUNNER_TEMP/clair"
+          cp index.html style.css app.js icons.js engine.js vault.js sw.js manifest.webmanifest icon-192.png icon-512.png LICENCE-icones.txt budget.enc "$RUNNER_TEMP/clair/"
+          node -e "const b=require('fs').readFileSync('budget.enc','utf8').trim(); if(b.length<40 || Buffer.from(b,'base64').toString('base64')!==b) throw Error('Format du budget incorrect')"
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: ${{ runner.temp }}/clair
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publier Clair
+        id: deployment
+        uses: actions/deploy-pages@v4
