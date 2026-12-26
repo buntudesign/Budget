@@ -774,10 +774,11 @@ function basket(entry){
  ${targets.length?select('target','Ligne à remplacer ce mois',targets.map(t=>opt(esc(t.id),esc(t.name)+' · '+money(t.plan)+(t.actual!=null?' (déjà payée)':''),chosen?.id)).join('')):'<p class="small">Appliquer créera une ligne Courses pour ce mois.</p>'}
  <div class="actions"><button class="soft" value="save">Garder le panier</button><button class="primary" value="apply">Appliquer au budget</button></div></form>`)
  const list=$('#foodList'),filter=$('#foodFilter'),query=$('#findFood'),form=$('#groceries')
+ if(!arr.some(x=>x.q))filter.value='all'
  let net=0
  function sum(){
   let total=0
-  for(const [i,row] of [...list.children].entries()){
+  for(const [i,row] of [...list.querySelectorAll('.food')].entries()){
    const q=+row.querySelector('.qty').value,p=cents(row.querySelector('.price').value)
    total+=q*p;row.querySelector('output').textContent=money(q*p)
   }
@@ -786,7 +787,7 @@ function basket(entry){
   $('#netFood').textContent='À prévoir · '+money(net)
  }
  function show(){
-  for(const [i,row] of [...list.children].entries()){
+  for(const [i,row] of [...list.querySelectorAll('.food')].entries()){
    const x=arr[i],term=query.value.trim().toUpperCase()
    row.hidden=term?!x.name.includes(term):filter.value==='often'?x.count<2:filter.value==='active'&&!x.q
   }
@@ -802,7 +803,7 @@ function basket(entry){
   show()
  }
  function capture(){
-  for(const [i,row] of [...list.children].entries()){
+  for(const [i,row] of [...list.querySelectorAll('.food')].entries()){
    arr[i].q=+row.querySelector('.qty').value;arr[i].p=cents(row.querySelector('.price').value)
   }
  }
