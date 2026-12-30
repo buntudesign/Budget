@@ -184,3 +184,40 @@ assert.equal(products(cart,m).find(x=>x.name==='JUS').q,2)
 assert.equal(products(cart,m)[0].q,1)
 console.log('OK · quantités du ticket, poids, répétitions, anciennes valeurs et lecture du signe ×')
 `,context)
+vm.runInNewContext(read('engine.js')+`
+const m='2027-01',feb=shift(m,1),mar=shift(m,2)
+const db={version:1,month:m,reserve:0,log:[],entries:[],goals:[]}
+const op={id:'a',kind:'expense',cat:'A',name:'A',plan:19132,actual:19132,start:m,end:null,step:1}
+revise(db,null,op,m,'future')
+validate(db)
+assert.equal(totals(db,m).paid,-19132)
+assert.equal(totals(db,feb).paid,0)
+assert.equal(totals(db,feb).expense,19132)
+db.entries.push({...op,id:'c',name:'Amex',plan:50000,actual:null},oneMonth({...op,id:'sub',kind:'detail',name:'Test',plan:817},m))
+db.cards={[m]:{id:'c',ids:['sub']}}
+carry(db,m,true)
+assert.equal(items(db,feb).find(isCard).plan,817)
+assert.equal(totals(db,feb).expense,19949)
+assert.equal(totals(db,mar).expense,69132)
+db.entries.push(oneMonth(op,feb,{actual:111}))
+carry(db,m);carry(db,m);validate(db)
+assert.equal(totals(db,feb).paid,-111)
+assert.equal(totals(db,feb).expense,928)
+const l={id:'loan',name:'Test',capital:100000,term:3,rate:0,start:m,payment:'loan'}
+let plan=amortize(l)
+assert.equal(plan.at(-1).left,0)
+assert.equal(plan.reduce((s,x)=>s+x.capital,0),100000)
+assert.equal(amortize({...l,rate:5}).at(-1).left,0)
+assert.equal(amortize({...l,term:2,custom:[{capital:30000,interest:777},{capital:70000,interest:444}]})[0].total,30777)
+db.loans=[l]
+db.entries.push(oneMonth({...op,id:'loan'},m,{actual:33333}),oneMonth({...op,id:'extra',prepay:'loan'},m,{actual:1111}))
+assert.equal(loanLeft(db,l,m),65556)
+const income={...op,actual:null,kind:'income',plan:12000},rent={...op,actual:null,id:'b',plan:2000}
+const b={...db,entries:[income,rent],reserve:1000,reserveStart:feb,reserveEnd:feb,goals:[{name:'Projet',cost:20000,saved:0,start:feb,due:mar}]}
+const p=project(b,m)
+assert.equal(p.plan[0].target,0)
+assert.equal(p.plan[1].target,10000)
+assert.equal(p.plan[2].available,10000)
+assert.equal(p.verdict.worst.gap,1000)
+console.log('OK · réel récurrent, report Amex et mois, emprunts et périodes')
+`,{assert,console,structuredClone})
