@@ -6,7 +6,7 @@ const icon=(k,n=18)=>`<svg class="${k==='CalendarDays'?'cal':''}" width="${n}" h
 const btn=(a,t,i='',cls='',alt='')=>`<button type="button" data-do="${esc(a)}" class="${cls}" ${alt?'aria-label="'+esc(alt)+'" title="'+esc(alt)+'"':''}>${i?icon(i):''}${t}</button>`
 const options=(arr,val)=>arr.map(a=>`<option value="${esc(a)}" ${val===a?'selected':''}>${esc(a)}</option>`).join('')
 const types={expense:'Dépense',income:'Revenu',detail:'Détail inclus',transfer:'Virement interne'}
-const defaults=['Revenus','Revenus exceptionnels','Logement et énergie','Crédits et dettes','Carte à débit différé','Courses','Garde et enfants','École et formation','Aides aux proches','Assurances et mutuelle','Transports','Carburant et voiture','Télécoms','Sport et loisirs','Abonnements','Cloud et logiciels','Banque et incidents','Santé','Maison et travaux','Vêtements','Sorties et restaurants','Cadeaux','Tontine versée','Espèces à classer','Autres achats','Imprévus']
+const defaults=['Revenus','Revenus exceptionnels','Logement et énergie','Crédits et dettes','Carte à débit différé','Courses','Garde et enfants','École et formation','Aides aux proches','Assurances et mutuelle','Transports','Carburant et voiture','Télécoms','Sport et loisirs','Abonnements','Cloud et logiciels','Banque et incidents','Santé','Maison et travaux','Vêtements','Sorties et restaurants','Cadeaux','Tontine versée','Espèces à classer','Autres achats','Imprévus','Épargne']
 const colors=['#128573','#e7a65a','#7290d1','#b58ccf','#de7562','#8aa673','#67b2bc','#b8a183']
 const pict=e=>e.kind==='income'?'Banknote':e.kind==='transfer'?'ArrowLeftRight':(/loyer|logement/i.test(e.cat)?'House':/course|achat/i.test(e.cat)?'ShoppingCart':/transp|voiture/i.test(e.cat)?'Car':/crédit|carte/i.test(e.cat)?'CreditCard':/télécom/i.test(e.cat)?'Wifi':/loisirs|sorties/i.test(e.cat)?'Utensils':/assurance|santé/i.test(e.cat)?'HeartPulse':/cloud|abonnem/i.test(e.cat)?'Laptop':'ReceiptText')
 function fresh(){return {version:1,month:today(),entries:[],goals:[],reserve:0,log:[]}}
@@ -21,20 +21,20 @@ async function change(description,fn,target=m){
  try{
   const d=structuredClone(data)
   fn(d);d.month=target;d.log.unshift({date:now(),text:description.slice(0,200)})
-  await persist(d)
+  await saveWorkingCopy(d)
   undo=data;data=d;m=target;dialog.close();render()
-  toast(blank?'Essai temporaire · '+description.slice(0,60):'Enregistré · '+description.slice(0,60))
+  toast(trial?'Simulation enregistrée à part':blank?'Essai temporaire · '+description.slice(0,60):'Enregistré · '+description.slice(0,60))
   return true
  }catch(err){alert('Enregistrement impossible · '+err.message);return false}
  finally{saving=false}
 }
 const categories=()=>[...new Set([...defaults,...data.entries.map(e=>e.cat)])]
-const pages=['Vue d’ensemble','Journal','Prévisions','Projets','Historique']
-const tabs=['LayoutDashboard','ListChecks','ChartColumn','Target','History']
+const pages=['Vue d’ensemble','Journal','Prévisions','Projets','Historique','Mon budget','Tableau','Simulations','Analyses']
+const tabs=['LayoutDashboard','ListChecks','ChartColumn','Target','History','Wallet','ListChecks','ArrowLeftRight','ChartPie']
 const datebar=()=>`<div class="date">${btn('prev','','ChevronLeft','','Mois précédent')}<label>${icon('CalendarDays',16)}${label(m)}<input type="month" aria-label="Choisir le mois" id="month" min="1900-01" max="2199-12" value="${m}"></label>${btn('next','','ChevronRight','','Mois suivant')}</div>`
 const scene=`<svg class="scene" viewBox="0 0 670 240" preserveAspectRatio="xMaxYMid slice" aria-hidden="true"><defs><linearGradient id="veil"><stop stop-color="#103f39" offset="0"/><stop stop-color="#103f39" offset=".42"/><stop offset="1" stop-color="#103f39" stop-opacity=".03"/></linearGradient><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#1b6658"/><stop offset="1" stop-color="#81bea0"/></linearGradient></defs><path fill="url(#sky)" d="M0 0H670V240H0z"/><circle fill="#ffdb8d" cx="553" cy="82" r="44"/><path fill="#96c7a6" d="M250 152Q374 10 474 94T670 57V240H250Z"/><path fill="#47a38b" d="M220 141Q330 65 454 130Q502 150 596 91Q640 72 670 72V240H220Z"/><path fill="#197968" d="M0 160Q288 169 426 114Q500 90 590 147L670 197V240H0Z"/><path fill="#0c564a" d="M170 201Q365 142 449 172T670 112V240H170Z"/><path fill="#113e39" d="M180 220Q451 173 540 192T670 164V240H180Z"/><g stroke="#c7ebcd" stroke-width="1.5" fill="none"><path d="M425 60q5 -3 10 1q2 -6 9 -7M450 43q6 -3 10 1q2 -5 8 -6"/></g><path fill="url(#veil)" d="M0 0H670V240H0z"/></svg>`
 function list(entries){
- return entries.map(e=>`<div class="point"><button class="line"  data-do="edit:${rows.indexOf(e)}"><span class="badge" style="${e.flex?'background:#fff0dc;color:#a45a1c':''}">${icon(pict(e),20)}</span><span class="grow"><b>${esc(e.name)}</b><small>${esc(e.cat)}${e.parts?.length?' · '+e.parts.length+' subdivisions':''}${e.day?' · le '+e.day:''}${e.account?' · '+esc(e.account):''}</small></span><span class="end"><b class="${e.kind==='income'?'pos':''}">${e.kind==='income'?'+ ':e.kind==='expense'?'− ':''}${money(e.value)}</b><small>${e.included?'Dans Amex':['detail','transfer'].includes(e.kind)?types[e.kind]:e.actual!=null?'Réel ✓':isCard(e)?'Composer':'Prévu'}</small></span></button>${['income','expense'].includes(e.kind)?btn('tick:'+rows.indexOf(e),'','Check',e.actual==null?'tick':'tick paid',(e.actual==null?'Pointer ':'Annuler le pointage de ')+e.name+' · '+money(e.value)):''}</div>`).join('')||'<div class="empty">Aucune opération à afficher.</div>'
+ return entries.map(e=>`<div class="point"><button class="line"  data-do="edit:${rows.indexOf(e)}"><span class="badge" style="${e.flex?'background:#fff0dc;color:#a45a1c':''}">${icon(pict(e),20)}</span><span class="grow"><b>${esc(e.name)}</b><small>${esc(e.cat)}${e.parts?.length?' · '+e.parts.length+' subdivisions':''}${e.day?' · le '+e.day:''}${e.account?' · '+esc(e.account):''}</small></span><span class="end"><b class="${e.kind==='income'?'pos':''}">${e.kind==='income'?'+ ':e.kind==='expense'?'− ':''}${money(e.value)}</b><small>${e.included?'Dans Amex':['detail','transfer'].includes(e.kind)?types[e.kind]:e.actual!=null?'Réel ✓':isCard(e)?'Composer':'Prévu'}</small></span></button>${!trial&&['income','expense'].includes(e.kind)?btn('tick:'+rows.indexOf(e),'','Check',e.actual==null?'tick':'tick paid',(e.actual==null?'Pointer ':'Annuler le pointage de ')+e.name+' · '+money(e.value)):''}</div>`).join('')||'<div class="empty">Aucune opération à afficher.</div>'
 }
 function breakdown(t){
  const g=[...t.groups].filter(x=>x[1]).sort((a,b)=>b[1]-a[1])
@@ -50,10 +50,10 @@ function goal(g,i){
 function overview(t){
  let g=data.goals.length,p=project(data,m),bills=rows.filter(e=>e.kind==='expense'&&e.actual==null)
  return `<div class="grid"><div class="stack"><section class="hero">${scene}<small>Reste prévisionnel du mois</small><div class="amount">${money(t.balance)}</div><div class="row">${[['Revenus',t.income,'ArrowDownLeft'],['Dépenses',t.expense,'ArrowUpRight']].map(([n,v,k],i)=>`<div class="row"><span class="dot ${i?'out':''}">${icon(k)}</span><div><small>${n}</small><b>${money(v)}</b></div></div>`).join('')}</div>${t.balance>0?btn('allocate','Affecter le reste','ArrowRight','useRest'):''}</section>
- <section class="card"><div class="pair"><h2>À venir · ${bills.length}</h2>${btn('page:1','Voir le journal','ArrowRight','link')}</div><small>Cochez pour passer du prévu au réel.</small><div class="list upcoming">${bills.length?list(bills):'<div class="empty">Aucune dépense en attente.</div>'}</div>${rows.some(e=>e.actual!=null&&e.kind==='expense')?`<details><summary>Déjà prélevé · ${money(rows.filter(e=>e.actual!=null&&e.kind==='expense').reduce((s,e)=>s+e.actual,0))}</summary>${list(rows.filter(e=>e.actual!=null&&e.kind==='expense'))}</details>`:''}</section></div>
- <div class="stack">${insights(t)}
+ <section class="card"><div class="pair"><h2>À venir · ${bills.length}</h2>${btn('page:1','Voir le journal','ArrowRight','link')}</div><small>${trial?'Les paiements réels sont protégés.':'Cochez pour passer du prévu au réel.'}</small><div class="list upcoming">${bills.length?list(bills):'<div class="empty">Aucune dépense en attente.</div>'}</div>${rows.some(e=>e.actual!=null&&e.kind==='expense')?`<details><summary>Déjà prélevé · ${money(rows.filter(e=>e.actual!=null&&e.kind==='expense').reduce((s,e)=>s+e.actual,0))}</summary>${list(rows.filter(e=>e.actual!=null&&e.kind==='expense'))}</details>`:''}</section></div>
+ <div class="stack">${miniTools()}${insights(t)}
  ${g?`<section class="card"><div class="pair"><h2>Projets</h2>${btn('page:3','Voir les projets','','link')}</div>${verdictBox(p.verdict,true)}</section>`:''}
- ${t.expense?breakdown(t):''}</div></div>`
+ ${expert&&t.expense?breakdown(t):''}</div></div>`
 }
 
 function filtered(){
@@ -104,8 +104,8 @@ function historyView(){
 function render(){
  const t=totals(data,m)
  rows=t.rows.sort((a,b)=>(a.day||32)-(b.day||32))
- $('header').innerHTML=`<div class="bar"><div class="row">${btn('menu','','Menu','soft','Menu')}<div class="brand"><img src="icon-192.png" alt=""><strong>MAP<small>by Buntu</small></strong></div></div><nav>${pages.map((n,i)=>btn('page:'+i,i===0?'Accueil':n,tabs[i],page===i?'active':'')).join('')}</nav><div class="row">${btn('docs','<span>Documents</span>','FileText','soft','Documents')}${btn('settings','','Settings2','soft','Données et réglages')}</div></div>`
- $('main').innerHTML=`<div class="pair title"><h1>${pages[page]}</h1><div class="tools">${datebar()}${page<4?btn(page===3?'goal':'add',page===3?'Projet':'Ajouter','Plus','primary'):''}</div></div>${blank?`<div class="pair tip" style="margin-bottom:18px"><span><b>Version vide</b> · Essai temporaire</span>${btn('docs','Importer','Upload','soft')}</div>`:''}${data.demo?`<div class="pair tip" style="margin-bottom:18px"><span>Données fictives${readError?' • Stockage indisponible':''}</span>${btn('settings','Importer ou démarrer','ArrowRight','link')}</div>`:''}${[overview,journal,forecast,projects,historyView][page](t)}`
+ $('header').innerHTML=`<div class="bar"><div class="row">${btn('menu','','Menu','soft','Menu')}<div class="brand"><img src="icon-192.png" alt=""><strong>MAP<small>by Buntu</small></strong></div></div><nav>${navBar()}</nav><div class="row">${trial?'':btn('docs','<span>Documents</span>','FileText','soft','Documents')}${trial?'':btn('settings','','Settings2','soft','Données et réglages')}</div></div>`
+ $('main').innerHTML=`${modeStrip(t)}<div class="pair title"><h1>${page===6?sectionName(section):pages[page]}</h1><div class="tools">${datebar()}${page<4||page===5?btn(page===3?'goal':'add',page===3?'Projet':'Ajouter','Plus','primary'):''}</div></div>${blank&&!trial?`<div class="pair tip" style="margin-bottom:18px"><span><b>Version vide</b> · Essai temporaire</span>${btn('docs','Importer','Upload','soft')}</div>`:''}${data.demo?`<div class="pair tip" style="margin-bottom:18px"><span>Données fictives${readError?' • Stockage indisponible':''}</span>${btn('settings','Importer ou démarrer','ArrowRight','link')}</div>`:''}${[overview,journal,forecast,projects,historyView,budgetTable,specialist,simulations,analysisView][page](t)}`
  $('#month').onchange=e=>goMonth(e.target.value)
  $('#month').onclick=e=>{try{e.target.showPicker()}catch{}}
  if(page===1){
@@ -121,6 +121,10 @@ function modal(title,html,save,extra='',action='Enregistrer'){
  dialog.innerHTML=`<div class="pair"><h2>${title}</h2>${btn('close','','X','','Fermer')}</div>${save?`<form><div class="fields">${html}</div><div class="actions">${extra}<button class="primary">${action}</button></div></form>`:html}`
  if(save)(dialog.querySelector?.('form')||$('form')).onsubmit=e=>{e.preventDefault();save(Object.fromEntries(new FormData(e.target)))}
  dialog.addEventListener?.('invalid',openInvalid,true)
+ if(trial&&dialog.querySelector){
+  const titleNode=dialog.querySelector('h2')
+  titleNode?.insertAdjacentHTML('beforeend','<small class="trialLabel">Simulation</small>')
+ }
  if(!dialog.open)dialog.showModal()
 }
 const field=(key,title,val='',attr='',cls='')=>`<label class="${cls}">${title}<input name="${key}" value="${esc(val)}" ${attr}></label>`
@@ -138,7 +142,7 @@ function edit(e){
  ${field('name','Libellé',e?.name,'required maxlength="90" placeholder="Ex. Assurance auto"','full')}
  ${select('kind','Type',typeOptions(e?.kind||kind||'expense'))}
  ${field('cat','Catégorie',e?.cat||cat,'required maxlength="70" list="cats" placeholder="Choisir ou saisir"')}<datalist id="cats">${options(categories())}</datalist>
- ${amount('plan','Prévu',e?.plan)}${amount('actual','Réel ce mois',e?.actual,false)}
+ ${amount('plan','Prévu',e?.plan)}${trial?'<input type="hidden" name="actual" value=""><small>Simulation uniquement · aucun paiement réel</small>':amount('actual','Réel ce mois',e?.actual,false)}
  ${e?.composed?'':splitMarkup('Subdiviser le montant (facultatif)')}
  <small class="full">Le réel remplace le prévu pour ce mois seul. Un zéro annule la somme. Les détails inclus et virements internes sont hors total.</small>
  ${scope}<div class="fields full" id="cycle">${select('step','Fréquence',[1,2,3,6,12].map(i=>opt(i,i===1?'Mensuelle':'Tous les '+i+' mois',base?.step||1)).join(''))}
@@ -212,7 +216,23 @@ async function replaceData(incoming){
 document.addEventListener('click',e=>{
  const button=e.target.closest('[data-do]');if(!button)return
  const [action,i]=button.dataset.do.split(':'),entry=rows[i]
+ if(saving&&action!=='close')return
+ if(trial&&['tick','docs','invite','import','export','reset','undo','settings','join'].includes(action))return alert('Quittez la simulation pour utiliser cette fonction sur votre budget.')
+ if(trial&&['edit','manual','remove','editCost'].includes(action)&&entry?.actual!=null)return alert('Cette opération est déjà réelle. Elle reste protégée.')
  switch(action){
+ case 'mode':
+  expert=i==='1'
+  try{localStorage.setItem('map-view',expert?'expert':'simple')}catch{}
+  if(blank||vaultKey){if(!expert&&[8,2,4].includes(page))page=0;render()}
+  menu();break
+ case 'section':openSection(+i);break
+ case 'sectionAdd':addToSection();break
+ case 'newTrial':nameTrial();break
+ case 'cloneTrial':nameTrial(true);break
+ case 'exitTrial':exitTrial();break
+ case 'resumeTrial':startTrial(ledger(),ledger().scenarios[+i]);break
+ case 'applyTrial':confirmTrial(+i);break
+ case 'removeTrial':removeTrial(+i).catch(e=>alert(e.message));break
  case 'close':dialog.close();break
  case 'exitCopy':location.replace(location.pathname);break
  case 'join':join();break
@@ -278,7 +298,7 @@ async function persist(db){
 }
 function lockScreen(){
  $('header').innerHTML=`<div class="bar"><div class="row">${btn('menu','','Menu','soft','Menu')}<div class="brand"><img src="icon-192.png" alt=""><strong>MAP<small>by Buntu</small></strong></div></div>${btn('blank','Version vide','LayoutDashboard','soft')}</div>`
- $('main').innerHTML=`<section class="card" style="max-width:440px;margin:9vh auto"><h1>Mon budget privé</h1><p>Maîtriser · Anticiper · Planifier</p><p class="small">Choisissez votre fichier de clé ou collez son contenu. La clé reste sur votre appareil.</p>
+ $('main').innerHTML=`<section class="card" style="max-width:440px;margin:9vh auto"><h1>Mon budget privé</h1><p class="small">V14 · Vues Simple et Expert · Simulations</p><p>Maîtriser · Anticiper · Planifier</p><p class="small">Choisissez votre fichier de clé ou collez son contenu. La clé reste sur votre appareil.</p>
  <form class="stack"><label class="soft" style="padding:14px;border-radius:12px;cursor:pointer;text-align:center">Choisir mon fichier de clé<input id="keyfile" hidden type="file" accept=".txt,text/plain"></label>
  <label>Clé personnelle<input type="password" id="pass" autocomplete="off" required style="width:100%"></label>
  <button class="primary">Ouvrir mon budget</button>
@@ -318,21 +338,6 @@ function switchMode(empty){
  if(empty===blank)return dialog.close()
  if(blank&&(data.openings||data.cards||temporary.size||data.entries.length||data.goals.length||data.log.length)&&!confirm('Quitter la version vide et effacer cet essai, documents compris ?'))return
  location.replace(location.pathname+(empty?'?vide':''))
-}
-function menu(){
- const open=blank||vaultKey
- modal('MAP',`<div class="stack">
- ${btn('private','Mon budget privé','LockKeyhole',blank?'':'active')}
- ${btn('blank','Version vide','LayoutDashboard',blank?'active':'')}
- </div>${open?`<hr><div class="stack">${btn('docs','Importer des documents','Upload','primary')}
- ${btn('basket','Courses · Mes articles','ShoppingCart','soft')}
- ${btn('lunch','Cartes déjeuner','CreditCard','soft')}${btn('loans','Emprunts','Wallet','soft')}${btn('carry','Reporter le mois','ArrowRight')}
- ${btn('invite','Inviter une personne','ArrowLeftRight','soft')}
- ${btn('chat','Discuter avec MAP','Lightbulb')}${btn('amex','American Express','CreditCard')}${btn('opening','Solde de début de mois','Wallet')}
- ${pages.map((n,i)=>btn('page:'+i,n,tabs[i],page===i?'active':'')).join('')}
- ${btn('settings','Mes données','Settings2')}
- ${blank?'':btn('lock','Verrouiller','LockKeyhole')}</div>`:'<p>Ouvrez un budget pour importer des documents.</p>'}`)
- dialog.className='drawer'
 }
 const kinds=['Fiche de paie','Ticket de caisse','Relevé bancaire','Facture','Autre document']
 const formats={pdf:'application/pdf',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',heic:'image/heic',heif:'image/heif',csv:'text/plain',txt:'text/plain',tsv:'text/plain',bmp:'image/bmp',avif:'image/avif'}
@@ -513,7 +518,7 @@ function compose(card){
  <input id="findBill" type="search" placeholder="Rechercher un abonnement, un train…" aria-label="Filtrer les dépenses">
  <div class="choices">${choices.map(line).join('')}</div>
  ${splitMarkup('Ajouter des achats à ce relevé')}
- ${card.actual!=null?'<label class="box"><input type="checkbox" name="align">Remplacer aussi le montant réel par ce total</label>':''}
+ ${!trial&&card.actual!=null?'<label class="box"><input type="checkbox" name="align">Remplacer aussi le montant réel par ce total</label>':''}
  <p>${btn('carryCard','Reporter la carte enregistrée sur '+label(shift(m,1)),'ArrowRight','soft')}</p>
  <p class="small">Les dépenses déjà pointées séparément sont exclues. Pour les intégrer, annulez leur pointage dans le journal.</p>
  ${card.newCard?'':btn('manual:'+index,'Modifier le prélèvement','Pencil','link')}
@@ -535,7 +540,7 @@ function compose(card){
    for(const part of extra){
     const id=uid()
     ids.push(id)
-    d.entries.push(monthLine({id,name:part.name,kind:'detail',cat:'Carte à débit différé',plan:part.amount,actual:null,flex:false},{}))
+    d.entries.push(monthLine({id,name:part.name,kind:'detail',cat:part.cat||'Carte à débit différé',plan:part.amount,actual:null,flex:false},{}))
    }
    d.cards??={}
    d.cards[m]={id:card.id,ids}
@@ -750,11 +755,7 @@ function viewCopy(db,month){
  <section class="card"><h2>Opérations</h2>${t.rows.map(e=>`<div class="line"><span class="grow">${esc(e.name)}<small>${esc(e.cat)} · ${esc(types[e.kind])}</small></span><span class="end"><b>${money(e.value)}</b><small>${e.actual==null?'Prévu':'Réel'}</small></span></div>`).join('')||'<p>Aucune opération dans cette copie pour ce mois.</p>'}</section></div>`
  $('#guestMonth').onchange=e=>{if(monthOK(e.target.value))viewCopy(db,e.target.value)}
 }
-if(blank)render()
-else{
- lockScreen()
- if(window.location?.search==='?invitation')join()
-}
+
 
 function receiptQuantity(row){
  const [name,q,p,d]=row
@@ -1324,7 +1325,7 @@ function wireSplit(initial,onChange){
  const list=$('#parts'),more=$('#plusPart')
  if(!list?.append)return
  function read(){
-  return [...list.children].map(row=>({name:row.children[0].value.trim(),amount:cents(row.children[1].value)}))
+  return [...list.children].map(row=>({name:row.children[0].value.trim(),amount:cents(row.children[1].value),cat:row.querySelector('select')?.value}))
  }
  function update(){
   const parts=read(),sum=partsTotal(parts)
@@ -1336,6 +1337,12 @@ function wireSplit(initial,onChange){
   row.className='splitRow'
   row.innerHTML=`<input placeholder="Libellé" aria-label="Libellé de la subdivision" required maxlength="80" value="${esc(p?.name)}"><input aria-label="Montant de la subdivision" inputmode="decimal" required pattern="[0-9]{1,9}([,.][0-9]{1,2})?" placeholder="0,00" value="${p?euros(p.amount):''}"><button type="button" aria-label="Retirer la ligne" class="danger">×</button>`
   row.lastChild.onclick=()=>{row.remove();update()}
+  if(list.closest('.amexPanel')){
+   const picker=document.createElement('select')
+   picker.setAttribute('aria-label','Catégorie de l’achat')
+   picker.innerHTML=options(categories().filter(c=>!c.startsWith('Revenus')),'Autres achats')
+   row.append(picker)
+  }
   list.append(row)
  }
  initial.forEach(append)
@@ -1521,3 +1528,209 @@ function fundingEditor(old,update){
 
 
 function openInvalid(e){const panel=e.target.closest('details');if(panel)panel.open=true}
+
+let expert=false,section=0,trial=null
+try{expert=localStorage.getItem('map-view')==='expert'}catch{}
+const viewName=()=>expert?'Expert':'Simple'
+const ledger=()=>trial?trial.base:data
+const sectionName=i=>sections[i]?.[0]||['American Express','Virements internes'][i-12]
+const sectionIcon=i=>sections[i]?.[1]||(i===12?'CreditCard':'ArrowLeftRight')
+function navBar(){
+ const links=expert?[[0,'Accueil'],[5,'Budget'],[1,'Journal'],[8,'Analyses'],[7,'Simuler']]:[[0,'Accueil'],[5,'Budget'],[1,'Journal'],[3,'Projets']]
+ return links.map(([i,n])=>btn('page:'+i,n,tabs[i],page===i||i===5&&page===6?'active':'')).join('')
+}
+function switcher(){
+ return `<div class="modes" aria-label="Mode d’affichage">${['Simple','Expert'].map((name,i)=>`<button type="button" aria-pressed="${Number(expert)===i}" data-do="mode:${i}">${name}</button>`).join('')}</div>`
+}
+function menu(){
+ const open=blank||vaultKey
+ const link=(i,name)=>btn('page:'+i,name||pages[i],tabs[i],page===i?'active':'')
+ const space=i=>btn('section:'+i,sectionName(i),sectionIcon(i),page===6&&section===i?'active':'')
+ modal('MAP · V14',`${switcher()}<p class="small modeNote">${expert?'Tableaux détaillés, analyses et projections.':'Les essentiels du mois. Les deux vues partagent les mêmes données.'}</p>
+ ${open?`<div class="menuList">
+ ${link(0,'Accueil')}${link(5,'Mon budget')}${link(1,'Journal')}${link(7,'Simulations')}
+ <h3>Mes tableaux</h3>
+ ${expert?[0,2,12,3,8,4,11].map(space).join(''):[2,11].map(space).join('')}
+ ${link(3,'Projets et réserve')}${expert?link(8)+link(2)+link(4):''}
+ <h3>Outils</h3>
+ ${trial?'':btn('docs','Documents','FileText')}${btn('chat','Discuter avec MAP','Lightbulb')}
+ ${btn('opening','Solde de début de mois','Wallet')}${btn('carry','Reporter le mois','ArrowRight')}
+ ${trial?'':btn('invite','Inviter une personne','ArrowLeftRight')+btn('settings','Mes données','Settings2')}
+ </div>`:''}
+ <hr><div class="menuList">${btn('private','Mon budget privé','LockKeyhole',blank?'':'active')}${btn('blank','Version vide','LayoutDashboard',blank?'active':'')}${vaultKey?btn('lock','Verrouiller','LockKeyhole'):''}</div>`)
+ dialog.className='drawer'
+}
+function modeStrip(t){
+ const normal=btn('menu',viewName()+' · V14','SlidersHorizontal','modeBadge','Changer de vue')
+ if(!trial)return `<div class="switchLine">${normal}${page===7?'':btn('newTrial','Simuler un changement','ArrowLeftRight','link')}</div>`
+ const delta=t.balance-totals(trial.base,m).balance
+ return `<aside class="trialBar"><div><b>Simulation · ${esc(trial.record.title)}</b><small>Budget inchangé · écart du mois ${signed(delta)}</small></div><div>${btn('page:7','Comparer','','soft')}${btn('exitTrial','Quitter','','link')}</div></aside>`
+}
+function openSection(i){
+ if(!Number.isInteger(i)||i<0||i>13)return
+ section=i;dialog.close();go(6)
+}
+function miniTools(){
+ return `<section class="card"><div class="pair"><h2>Mon budget</h2>${btn('page:5','Tous les postes','ArrowRight','link')}</div><div class="shortcuts">${[[2,'Courses'],[12,'Amex'],[3,'Emprunts'],[11,'Épargne']].map(([i,n])=>btn('section:'+i,n,sectionIcon(i),'soft')).join('')}</div></section>`
+}
+function kpis(values){
+ return `<div class="kpis">${values.map(([k,v])=>`<div><small>${k}</small><b class="${v<0?'neg':''}">${money(v)}</b></div>`).join('')}</div>`
+}
+function budgetTable(t){
+ const groups=cashGroups(t.rows)
+ const row=g=>`<button class="budgetRow ${expert?'detailed':''}" data-do="section:${g.id}"><span>${icon(sectionIcon(g.id))}<span>${sectionName(g.id)}<small>${g.counted.length} opération${g.counted.length>1?'s':''}${g.members.some(x=>x.included)?' · hors achats Amex':''}</small></span></span>${expert?`<span>${money(g.plan)}</span><span>${money(g.actual)}</span>`:''}<strong>${money(g.value)}</strong>${icon('ChevronRight',15)}</button>`
+ return `<section class="card">${kpis([['Revenus',t.income],['Sorties',t.expense],['Reste',t.balance]])}
+ <div class="pair journalTools"><p class="small">Le réel remplace le prévu dès le pointage. Le débit Amex est compté une seule fois.</p>${btn('carry','Reporter le mois','ArrowRight','soft')}</div>
+ <div class="budgetRow headings ${expert?'detailed':''}"><span>Tableau</span>${expert?'<span>Prévu</span><span>Réel</span>':''}<span>Retenu</span><span></span></div>
+ ${groups.slice(0,13).map(row).join('')}${groups[13].members.length?row(groups[13]):''}
+ <div class="pair sp">${btn('page:1','Voir le journal','ListChecks','soft')}${btn('section:12','Cartes et paiements','CreditCard','link')}</div></section>`
+}
+function specialist(t){
+ const group=cashGroups(t.rows)[section],id=section
+ const specific={
+  0:btn('lunch','Cartes déjeuner','CreditCard','soft'),
+  2:btn('basket','Préparer mes courses','ShoppingCart','primary')+btn('tickets','Tickets','ReceiptText','soft'),
+  3:btn('loans','Échéanciers et emprunts','Wallet','primary')+btn('allocate','Rembourser','','soft'),
+  11:btn('allocate','Affecter le reste','PiggyBank','primary')+btn('page:3','Projets et réserve','Target','soft'),
+  12:btn('amex','Composer Amex','CreditCard','primary')+btn('lunch','Cartes déjeuner','','soft')
+ }
+ const all=group.members
+ const paid=all.filter(x=>x.included),independent=all.filter(x=>!x.included&&x.kind!=='detail'),details=all.filter(x=>!x.included&&x.kind==='detail')
+ const cardLines=t.rows.filter(x=>x.included)
+ const explain=`<p class="small">${trial?'Les changements restent dans cette simulation.':'Les montants enregistrés alimentent directement le budget.'}${id===12?' Le journal ne déduit que le prélèvement.':''}</p>`
+ const lineTable=entries=>`<div class="table linked"><table><thead><tr><th>Opération</th><th>Prévu</th><th>Réel</th><th>Retenu</th></tr></thead><tbody>${entries.map(e=>`<tr><td>${btn('edit:'+rows.indexOf(e),esc(e.name),'','link')}<small>${esc(e.cat)}${e.day?' · le '+e.day:''}${e.account?' · '+esc(e.account):''}</small>${e.parts?.length?`<details><summary>${e.parts.length} subdivisions</summary>${e.parts.map(x=>`<small>${esc(x.name)} · ${money(x.amount)}</small>`).join('')}</details>`:''}</td><td>${money(e.plan)}</td><td>${e.actual==null?'—':money(e.actual)}</td><td><b>${money(e.value)}</b></td></tr>`).join('')}</tbody></table></div>`
+ const display=entries=>expert?lineTable(entries):list(entries)
+ let extra=''
+ if(id===2){
+  const b=data.baskets?.[m],spent=monthTickets().filter(t=>!b?.excluded?.includes(t.docId||t.ref)).reduce((s,t)=>s+ticketSum(t.rows),0)+(b?.funding||[]).reduce((s,f)=>s+f.paid,0)
+  extra=`<p>Enveloppe · ${money(b?.limit??group.plan)} &nbsp; · &nbsp; Encore disponible <b>${money((b?.limit??group.plan)-spent)}</b></p>`
+ }
+ if(id===3)extra=`<p>Capital restant suivi · <b>${money((data.loans||[]).reduce((s,l)=>s+loanLeft(data,l,m),0))}</b></p>`
+ if(id===8)extra=`<p>Sur 12 mois, achats Amex inclus · <b>${money(scenarioYear(data,m).reduce((s,x)=>s+allocationByCategory(items(data,x.date))[8],0))}</b></p>`
+ if(id===11)extra=`<p>Réserve du mois · ${money(reserveAt(data,m))} &nbsp; · &nbsp; Épargne déclarée sur les projets · ${money(data.goals.reduce((s,g)=>s+g.saved,0))}</p>`
+ if(id===12)extra=t.rows.filter(e=>e.meal||e.kind==='income'&&/carte.*d[eé]jeuner/i.test(e.name)).map(e=>`<p>${esc(e.name)} · ${money(e.value)} ${(e.parts||[]).map(x=>`<small>${esc(x.name)} · ${money(x.amount)}</small>`).join(' ')}</p>`).join('')
+ return `<section class="card spaces"><div class="pair">${btn('page:5','← Mon budget','','link')}${btn('page:1','Journal','ListChecks','link')}</div>
+ ${kpis([['Prévu',group.plan],['Réel',group.actual],['Retenu',group.value]])}${explain}
+ <div class="toolSet">${specific[id]||''}${id!==12?btn('sectionAdd','Ajouter une ligne','Plus',specific[id]?'soft':'primary'):''}${id===8?btn('amex','Rattacher à Amex','CreditCard','soft'):''}</div>${extra}
+ ${independent.length?display(independent):'<p class="small">Aucune opération directe ce mois-ci.</p>'}
+ ${paid.length?`<h3>Inclus dans Amex · ${money(paid.reduce((s,x)=>s+x.value,0))}</h3>${display(paid)}`:''}
+ ${id===12&&cardLines.length?`<h3>Détail du prélèvement</h3>${display(cardLines)}`:''}
+ ${details.length?`<details><summary>Détails hors total (${details.length})</summary>${display(details)}</details>`:''}
+ </section>`
+}
+function addToSection(){
+ edit()
+ const f=dialog.querySelector('form').elements
+ f.cat.value=sections[section]?.[2]||'Virement interne'
+ f.kind.value=section===0?'income':section===13?'transfer':'expense'
+ if([2,4,9,11].includes(section)){f.scope.value='one';f.scope.onchange()}
+}
+function analysisView(t){
+ const sums=allocationByCategory(t.rows),ranked=sums.map((v,i)=>({i,v})).filter(x=>x.v).sort((a,b)=>b.v-a.v)
+ return `<section class="card spaces"><h2>Où va l’argent ?</h2>${kpis([['Sorties',t.expense],['Déjà réglé',t.rows.filter(e=>e.kind==='expense').reduce((s,e)=>s+(e.actual??0),0)],['Après réserve',t.balance-reserveAt(data,m)]])}
+ <p class="small">Chaque achat Amex est classé selon sa nature. Le solde non ventilé ou l’écart avec le débit réel reste sur Amex.</p>
+ ${ranked.map(({v,i})=>`<button class="analysisLine" data-do="section:${i}"><span>${i===12?'Amex · à répartir ou écart':sectionName(i)}</span><b>${money(v)}</b><span class="track"><span style="width:${Math.min(100,Math.max(0,100*v/Math.max(1,t.expense)))}%"></span></span></button>`).join('')||'<p>Aucune dépense enregistrée ce mois-ci.</p>'}
+ ${btn('page:2','Prévisions sur 12 mois','ChartColumn','soft')}</section>`
+}
+
+
+function signed(v){return (v>0?'+ ':'')+money(v)}
+function revisionOf(db){return db.revision||'initial'}
+async function saveTrial(record,base){
+ const scenarios=[...(base.scenarios||[])]
+ const index=scenarios.findIndex(s=>s.id===record.id)
+ if(index<0)scenarios.push(record)
+ else scenarios[index]=record
+ const next={...base,scenarios}
+ await persist(next)
+ return next
+}
+async function saveWorkingCopy(d){
+ if(!trial){d.revision=uid();await persist(d);return}
+ checkTrial(data,d)
+ const record={...trial.record,copy:d}
+ const next=await saveTrial(record,trial.base)
+ trial={base:next,record}
+}
+function nameTrial(duplicate=false){
+ const base=ledger()
+ modal('Nouvelle simulation',field('title','Nom du scénario','','required maxlength="60" placeholder="Ex. Solder un crédit en février"','full')+
+ `<p class="full small">${duplicate?'Copie de la simulation ouverte.':'Point de départ · budget validé de '+label(m)+', avec les autres mois.'} Les modifications sont enregistrées à part${blank?' pour cet essai temporaire':' sur cet appareil'}. Aucun paiement réel ne peut être modifié.</p>`,async x=>{
+  const title=x.title.trim()
+  if(!title||base.scenarios?.some(s=>s.title.toLowerCase()===title.toLowerCase()))return alert('Choisissez un nouveau nom.')
+  const record={id:uid(),title,origin:duplicate?trial.record.origin:revisionOf(base),copy:{...scenarioBase(duplicate?data:base),month:m}}
+  if(saving)return
+  try{
+   saving=true
+   const next=await saveTrial(record,base)
+   startTrial(next,record)
+  }catch(e){alert('Simulation non créée · '+e.message)}finally{saving=false}
+ },'','Commencer à simuler')
+}
+function startTrial(base,record){
+ trial={base,record};data=record.copy;undo=null;m=data.month;dialog.close();go(5)
+}
+function exitTrial(){
+ if(!trial)return
+ data=trial.base;trial=null;undo=null;dialog.close();go(7)
+}
+async function removeTrial(i){
+ const base=ledger(),record=base.scenarios[i]
+ if(!confirm('Supprimer la simulation « '+record.title+' » ? Le budget reste inchangé.'))return
+ const next={...base,scenarios:base.scenarios.filter(s=>s.id!==record.id)}
+ saving=true
+ try{await persist(next)}finally{saving=false}
+ if(trial&&trial.record.id!==record.id)trial.base=next
+ else{data=next;trial=null;undo=null}
+ dialog.close();go(7)
+}
+function compareTable(base,records,month){
+ const series=[base,...records.map(s=>s.copy)].map(db=>scenarioYear(db,month))
+ const total=col=>col.reduce((s,x)=>s+x.balance,0)
+ const cols=series.map(col=>total(col))
+ return `<div class="table compare"><table><thead><tr><th>Mois</th><th>Validé</th>${records.map(s=>`<th>${esc(s.title)}</th>`).join('')}</tr></thead><tbody>
+ ${series[0].map((x,i)=>`<tr><td>${label(x.date)}</td>${series.map(col=>`<td class="${col[i].balance<0?'neg':''}">${money(col[i].balance)}${!col[i].income?'<small>Sans revenu saisi</small>':''}</td>`).join('')}</tr>`).join('')}
+ <tr><th>Cumul</th>${cols.map(v=>`<th>${money(v)}</th>`).join('')}</tr>
+ <tr><th>Écart</th><td>—</td>${cols.slice(1).map(v=>`<td class="${v>=cols[0]?'pos':'neg'}">${signed(v-cols[0])}</td>`).join('')}</tr>
+ <tr><th>Après réserve</th>${series.map(col=>`<td>${money(col.reduce((s,x)=>s+x.free,0))}</td>`).join('')}</tr></tbody></table></div>`
+}
+function simulations(){
+ const base=ledger(),all=base.scenarios||[],current=totals(base,m).balance
+ return `<div class="stack"><section class="card spaces">
+ <div class="pair journalTools"><h2>Mes scénarios</h2>${btn('newTrial','Nouvelle simulation','Plus','primary')}</div>
+ <p class="small">Modifiez une copie de votre budget, puis comparez les restes mensuels. ${blank?'Les scénarios de la version vide sont temporaires.':'Chaque scénario est enregistré automatiquement sur cet appareil.'}</p>
+ ${all.map((s,i)=>{
+  const t=totals(s.copy,m),active=s.id===trial?.record.id,stale=revisionOf(base)!==s.origin
+  return `<article class="scenarioCard ${active?'currentTrial':''}"><div class="pair"><b>${esc(s.title)}</b><b>${money(t.balance)}</b></div>
+  <small>Écart avec le budget · ${signed(t.balance-current)} · ${s.copy.log.length} modification(s)</small>
+  ${stale?'<p class="small">Le budget a changé depuis cette copie. L’application du scénario est bloquée pour protéger les nouvelles données.</p>':''}
+  <div class="toolSet">${active?btn('page:5','Continuer','','soft'):btn('resumeTrial:'+i,'Ouvrir','','soft')}
+  ${active?btn('cloneTrial','Dupliquer','','link'):''}${!stale?btn('applyTrial:'+i,'Appliquer au prévisionnel','','link'):''}
+  ${btn('removeTrial:'+i,active?'Abandonner':'Supprimer','','danger')}</div></article>`
+ }).join('')}
+ ${!all.length?'<p>Essayez par exemple de modifier le montant Amex ou de prévoir un remboursement anticipé.</p>':''}</section>
+ ${all.length?`<section class="card spaces"><h2>Comparaison sur 12 mois</h2><p class="small">Restes mensuels avant réserve, d’après les opérations saisies. Le cumul ne comprend pas le solde de départ.</p>${compareTable(base,all,m)}</section>`:''}</div>`
+}
+function confirmTrial(i){
+ const base=ledger(),record=base.scenarios[i]
+ if(record.origin!==revisionOf(base))return alert('Le budget a changé. Créez une nouvelle simulation.')
+ modal('Appliquer au prévisionnel',`<div class="full"><b>${esc(record.title)}</b><p>Cette action remplace les prévisions de tous les mois par celles du scénario, y compris les projets, réserves et échéanciers. Les paiements réels sont protégés.</p>
+ <details open><summary>${record.copy.log.length} modification(s)</summary>${record.copy.log.map(h=>`<p class="small">${esc(h.text)}</p>`).join('')}</details>
+ ${compareTable(base,[record],m)}<p class="small">Cette copie sera retirée de la liste. Les autres resteront disponibles pour comparaison.</p></div>`,async()=>{
+  if(saving)return
+  saving=true
+  try{
+   const next=applyTrial(base,record,m)
+   next.revision=uid()
+   await persist(next)
+   undo=base;data=next;trial=null;dialog.close();go(5);toast('Prévisionnel mis à jour')
+  }catch(e){alert(e.message)}finally{saving=false}
+ },btn('close','Annuler','','soft'),'Confirmer l’application')
+}
+
+
+if(blank)render()
+else{
+ lockScreen()
+ if(window.location?.search==='?invitation')join()
+}

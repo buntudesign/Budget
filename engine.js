@@ -103,6 +103,13 @@ function project(db,m){
  return {verdict:outlook(db,m,plan),plan,cuts,gap,peakMonth,missing:Math.max(...plan.map(p=>p.need)),empty:plan.some(p=>p.empty)}
 }
 function validate(d){
+ if(d.scenarios!==undefined){
+  if(!Array.isArray(d.scenarios))throw Error('Liste de scénarios invalide')
+  for(const s of d.scenarios){
+   if(!s.copy||s.copy.scenarios!==undefined||typeof s.title!=='string'||typeof s.id!=='string'||typeof s.origin!=='string')throw Error('Scénario invalide')
+   validate(s.copy)
+  }
+ }
  const money=v=>Number.isSafeInteger(v)&&v>=0&&v<=1e11
  const name=v=>typeof v==='string'&&v.trim().length&&v.length<=200
  if(d.version!==1||!monthOK(d.month)||!money(d.reserve)||!Array.isArray(d.entries)||!Array.isArray(d.goals)||!Array.isArray(d.log)||d.entries.length>20000)throw Error('Format non reconnu')
@@ -247,5 +254,69 @@ function loanLeft(db,loan,through){
   if(e===last&&!last.deleted&&last.prepay===loan.id)left-=last.actual??0
  }
  return Math.max(0,left)
+}
+
+
+// The cash ledger counts the card debit. The analytical view attributes its lines instead.
+const sections=[
+ ['Revenus et ressources','Banknote','Revenus','Revenus exceptionnels'],
+ ['Logement et énergie','House','Logement et énergie'],
+ ['Alimentation et courses','ShoppingCart','Courses'],
+ ['Crédits et dettes','Wallet','Crédits et dettes'],
+ ['Famille et enfants','HeartPulse','Garde et enfants','École et formation','Aides aux proches'],
+ ['Mobilité','Car','Transports','Carburant et voiture'],
+ ['Assurances et santé','HeartPulse','Assurances et mutuelle','Santé'],
+ ['Télécommunications','Wifi','Télécoms'],
+ ['Abonnements et services','Laptop','Abonnements','Cloud et logiciels'],
+ ['Vie quotidienne et loisirs','Utensils','Sport et loisirs','Vêtements','Sorties et restaurants','Cadeaux','Maison et travaux','Autres achats','Espèces à classer','Imprévus'],
+ ['Banque et frais financiers','CreditCard','Banque et incidents','Carte à débit différé'],
+ ['Épargne et patrimoine','Target','Épargne','Tontine versée']
+]
+function sectionOf(e){
+ if(e.kind==='income')return 0
+ if(isCard(e))return 12
+ if(e.kind==='transfer')return 13
+ const i=sections.findIndex((a,k)=>k>0&&(a[0]===e.cat||a.slice(2).includes(e.cat)))
+ return i<1?9:i
+}
+function cashGroups(lines){
+ return Array.from({length:14},(_,id)=>{
+  const members=lines.filter(e=>sectionOf(e)===id)
+  const counted=members.filter(e=>e.kind==='income'||e.kind==='expense')
+  return {id,members,counted,plan:counted.reduce((s,e)=>s+e.plan,0),actual:counted.reduce((s,e)=>s+(e.actual??0),0),value:counted.reduce((s,e)=>s+e.value,0)}
+ })
+}
+function allocationByCategory(lines){
+ const sums=Array(13).fill(0)
+ for(const e of lines){
+  if(e.kind!=='expense'&&!e.included)continue
+  if(e.composed){sums[12]+=e.value-e.plan;continue}
+  const index=e.included&&e.cat==='Carte à débit différé'?12:sectionOf(e)
+  sums[index]+=e.value
+ }
+ return sums
+}
+function scenarioBase(db){
+ const {scenarios,log,...rest}=db
+ return structuredClone({...rest,log:[]})
+}
+function realSignature(db){
+ const months=[...new Set(db.entries.filter(e=>e.actual!=null).map(e=>e.start))].sort()
+ return JSON.stringify(months.flatMap(date=>items(db,date).filter(e=>e.actual!=null).sort((a,b)=>a.id.localeCompare(b.id)).map(e=>[date,e.id,e.name,e.kind,e.cat,e.day||0,e.plan,e.actual,e.account||'',e.parts||[],e.composed?db.cards[date].ids:[]])))
+}
+function checkTrial(base,copy){
+ if(realSignature(base)!==realSignature(copy))throw Error('Cette modification toucherait une opération réelle. Choisissez une ligne ou un mois non pointé.')
+}
+function applyTrial(base,record,month){
+ if((base.revision||'initial')!==record.origin)throw Error('Le budget a changé depuis la création du scénario. Créez une nouvelle simulation à partir du budget actuel.')
+ checkTrial(base,record.copy)
+ const next={...scenarioBase(record.copy),month,log:[{date:new Date().toISOString(),text:'Simulation appliquée · '+record.title},...base.log],scenarios:base.scenarios.filter(s=>s.id!==record.id)}
+ return validate(next)
+}
+function scenarioYear(db,start){
+ return Array.from({length:12},(_,i)=>{
+  const date=shift(start,i),t=totals(db,date)
+  return {date,balance:t.balance,free:t.balance-reserveAt(db,date),income:t.income,expense:t.expense}
+ })
 }
 

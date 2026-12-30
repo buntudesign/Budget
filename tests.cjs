@@ -221,3 +221,34 @@ assert.equal(p.plan[2].available,10000)
 assert.equal(p.verdict.worst.gap,1000)
 console.log('OK · réel récurrent, report Amex et mois, emprunts et périodes')
 `,{assert,console,structuredClone})
+
+vm.runInNewContext(read('engine.js')+`
+const month='2030-01'
+const row={name:'Train',cat:'Transports',kind:'expense',start:month,step:1,plan:4900,id:'a'}
+const base={version:1,month,reserve:1000,log:[],goals:[],entries:[
+ row,{...row,id:'b',name:'Service',cat:'Abonnements',plan:1000,kind:'detail'},
+ {...row,id:'c',name:'American Express',actual:6000,end:month},
+ {...row,id:'d',name:'Salaire',kind:'income',plan:100000}
+],cards:{[month]:{id:'c',ids:['a','b']}}}
+const lines=items(base,month),split=allocationByCategory(lines)
+assert.equal(split[5],4900)
+assert.equal(split[8],1000)
+assert.equal(split[12],100)
+assert.equal(split.reduce((a,b)=>a+b),totals(base,month).expense)
+assert.equal(cashGroups(lines)[5].value,0)
+assert.equal(cashGroups(lines)[12].value,6000)
+const copy=scenarioBase(base),record={id:'test',title:'Option',origin:'initial',copy}
+base.scenarios=[record]
+assert.equal(scenarioBase(base).scenarios,undefined)
+copy.entries[2].actual=0
+assert.throws(()=>applyTrial(base,record,month),/réelle/)
+copy.entries[2].actual=6000
+copy.entries.push({...row,id:'extra',cat:'Épargne'})
+assert.throws(()=>applyTrial({...base,revision:'2'},record,month),/changé/)
+const next=applyTrial(base,record,month)
+assert.equal(next.scenarios.length,0)
+assert.equal(totals(base,month).balance,94000)
+assert.equal(scenarioYear(next,month).length,12)
+assert.equal(scenarioYear(next,month)[0].free,88100)
+console.log('OK · tableaux, ventilation Amex, scénarios, protection du réel et des révisions')
+`,{assert,console,structuredClone})
