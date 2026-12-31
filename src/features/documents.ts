@@ -25,12 +25,13 @@ import { change } from '../ui/changes.js'
 import { ticketBook } from './groceries.js'
 import { go } from '../ui/navigation.js'
 
-function papers() {
+type LoanReview = (text: string) => void
+function papers(reviewLoan?: LoanReview) {
   modal(
     'Mes documents',
     `<p class="small">${state.blank ? 'Essai sans clé. Utilisez des fichiers fictifs. Tout disparaît au rechargement.' : 'Documents chiffrés dans ce navigateur uniquement. Gardez les originaux, ils ne figurent pas dans la sauvegarde JSON.'}</p>
- <div class="fields sp">${select('doctype', 'Document', options(['Automatique', ...kinds], 'Automatique'))}${field('period', 'Mois', state.month, 'type="month" min="1900-01" max="2199-12" required')}</div>
- <label class="pick">${icon('Upload', 26)}Choisir des fichiers
+ <div class="fields sp">${select('doctype', 'Document', reviewLoan ? options(['Relevé ou échéancier de prêt'], 'Relevé ou échéancier de prêt') : options(['Automatique', ...kinds], 'Automatique'))}${field('period', 'Mois', state.month, 'type="month" min="1900-01" max="2199-12" required')}</div>
+ <label class="pick">${icon('Upload', 26)}${reviewLoan ? 'Choisir un relevé ou un tableau d’amortissement' : 'Choisir des fichiers'}
  <small>Photo, PDF, CSV ou texte · 20 Mo par fichier</small>
  <input id="papers" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,.avif,.bmp,.txt,.csv,.tsv"></label>
  <div id="selection"></div><button id="submitDocs" class="primary" type="button" disabled>Importer et extraire</button><p class="small">Lecture sur cet appareil. Vérifiez les résultats avant de les intégrer au budget.</p>
@@ -41,6 +42,11 @@ function papers() {
     list = $('#library'),
     period = $('[name=period]'),
     category = $('[name=doctype]')
+  if (reviewLoan) {
+    input.multiple = false
+    period.disabled = true
+    category.disabled = true
+  }
   async function refresh() {
     const entries: Paper[] = []
     try {
@@ -89,10 +95,10 @@ function papers() {
       const integrated =
         state.data.receipts?.some((t) => t.docId === item.id) ||
         state.data.entries.some((e) => e.docId === item.id)
-      if (integrated) {
+      if (integrated && !reviewLoan) {
         record.disabled = true
         record.textContent = 'Intégré'
-      } else record.onclick = () => readQueue([item])
+      } else record.onclick = () => readQueue([item], reviewLoan)
       remove.onclick = async () => {
         if (!confirm('Supprimer la copie de « ' + item.name + ' » de MAP ?')) return
         try {
@@ -111,7 +117,8 @@ function papers() {
   input.onchange = () => {
     submit.disabled = !(input.files ?? []).length
     selection.textContent = Array.from(input.files ?? [], (f) => f.name).join(' · ')
-    feedback.textContent = (input.files ?? []).length ? 'Choisissez le type ou laissez MAP le détecter.' : ''
+    feedback.textContent =
+      !reviewLoan && (input.files ?? []).length ? 'Choisissez le type ou laissez MAP le détecter.' : ''
   }
   submit.onclick = async () => {
     if (!monthOK(period.value)) {
@@ -140,12 +147,12 @@ function papers() {
     input.value = ''
     input.parentElement!.classList.remove('busy')
     if (failed.length) alert('Format, taille ou stockage à vérifier pour ' + failed.join(', '))
-    if (queue.length) readQueue(queue)
+    if (queue.length) readQueue(queue, reviewLoan)
     else feedback.textContent = 'Aucun fichier enregistré.'
   }
   refresh()
 }
-async function readQueue(queue: Paper[]) {
+async function readQueue(queue: Paper[], reviewLoan?: LoanReview) {
   const item = queue.shift()
   if (!item) return
   modal(
@@ -172,9 +179,18 @@ async function readQueue(queue: Paper[]) {
       new Promise<never>((_, fail) => (timeout = setTimeout(() => fail(Error()), 180000))),
     ])
     if (!alive()) return
+    if (reviewLoan) return reviewLoan(text)
+    if (item.type === 'Relevé ou échéancier de prêt') {
+      modal(
+        'Emprunt',
+        '<p>Ouvrez le crédit dans Crédits et dettes, puis choisissez ce document depuis sa fiche.</p>',
+      )
+      return
+    }
     reviewDocument(item, text, done)
   } catch {
     if (!alive()) return
+    if (reviewLoan) return reviewLoan('')
     modal(
       'Lecture impossible',
       `<p>${esc(item.name)} reste dans Documents. Vérifiez la connexion, la lisibilité et la protection éventuelle du PDF.</p><div class="actions"><button id="manualDoc">Saisir les lignes</button><button class="primary" id="nextDoc">${queue.length ? 'Suivant' : 'Mes documents'}</button></div>`,

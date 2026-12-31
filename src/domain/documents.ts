@@ -1,3 +1,5 @@
+import type { Balance } from './loans.js'
+import { monthOK, shift } from './budget.js'
 import type { Operation } from './model.js'
 import { euroText, plain } from '../core/format.js'
 import { parseTicket, receiptQuantity } from './receipts.js'
@@ -182,3 +184,87 @@ function operations(text: string, type: string, month: string) {
 }
 
 export { classify, detectType, kinds, operations, readDate, readReceipt }
+
+const balanceLabel = /\b(?:capital restant du|capital restant a rembourser|solde restant du|crd)\b/
+const amountText = /^(?:\d{1,3}(?:[ .]\d{3})+|\d{1,9})(?:[,.]\d{2})?$/
+function readMoney(raw: string) {
+  const v = raw.replace(/(?:€|eur)\s*$/, '').trim()
+  if (!amountText.test(v)) return null
+  const n = euroText(v.replace(/\.(?=\d{3}(?:\.|,|$))/g, ''))
+  return Number.isSafeInteger(n) && n >= 0 && n <= 1e11 ? n : null
+}
+
+// Only count a contiguous monthly schedule that ends with a zero balance.
+// For a paid month use its closing balance, otherwise use the preceding one.
+export function readDebt(text: string, month: string, paid: boolean): Balance {
+  const lines = plain(text)
+    .replace(/[\u00a0\u202f]/g, ' ')
+    .replace(/"/g, '')
+    .split(/\r?\n/)
+    .map((x) => x.trim().replace(/ +/g, ' '))
+  const amounts = new Set<number>(),
+    counts = new Set<number>()
+  const rows = new Map<string, number>()
+  let column = -1,
+    repaid = -1,
+    last = false,
+    conflict = false
+  const first = paid ? shift(month, 1) : month
+  let opening: number | null = null
+  for (const line of lines) {
+    const fields = line.split(/[;\t|]/).map((x) => x.trim())
+    const header = fields.findIndex((x) => balanceLabel.test(x))
+    if (header >= 0 && /date|echeance/.test(line) && !/\d/.test(line)) {
+      column = fields.length > 1 ? header : -1
+      repaid = fields.findIndex((x) => /^(capital (rembourse|amorti)|principal|amortissement)$/.test(x))
+      last = /(capital restant du|solde restant du|crd)(?: en euros?|\s*\(.*?\)| €)?$/.test(line)
+      continue
+    }
+    const match = balanceLabel.exec(line)
+    if (match) {
+      const value = readMoney(
+        line
+          .slice(match.index + match[0].length)
+          .replace(/^[\s:;|=]*(?:(?:au \d{1,2}[./-]\d{1,2}[./-]\d{4}|en euros?|\(€\))\s*[:;|=]?\s*)?/, ''),
+      )
+      if (value != null) amounts.add(value)
+    }
+    const n = line.match(
+      /(?:nombre (?:de |d )?|nb\.? (?:de |d )?)?(?:mensualites?|echeances?|mois) (?:restant(?:e)?s?(?: a (?:payer|courir))?|a venir|a payer)\s*[:;|=]?\s*(\d{1,3})\b(?![,.]\d)|(\d{1,3}) (?:mensualites?|echeances?|mois) restant(?:e)?s?\b|duree restante(?: en mois)?\s*[:;|=]?\s*(\d{1,3})\s*mois/,
+    )
+    if (n) counts.add(Number(n[1] ?? n[2] ?? n[3]))
+    const date = line.match(
+      /^(?:\d{1,3}[\s;|]+)?(?:\d{1,2}[./-])?(\d{1,2})[./-](\d{4})\b|^(\d{4})-(\d\d)-\d\d\b/,
+    )
+    if (!date) continue
+    const key = date[3] ? date[3] + '-' + date[4] : date[2] + '-' + date[1]!.padStart(2, '0')
+    if (!monthOK(key)) continue
+    const raw =
+      column >= 0
+        ? fields[column]
+        : last
+          ? line.match(/(?:^|\s)((?:\d{1,3}(?:[ .]\d{3})+|\d+)[,.]\d\d)\s*(?:eur|€)?$/)?.[1]
+          : undefined
+    const amount = raw ? readMoney(raw) : null
+    if (amount == null) continue
+    if (key === first && repaid >= 0) {
+      const principal = readMoney(fields[repaid] ?? '')
+      if (principal != null && amount + principal <= 1e11) opening = amount + principal
+    }
+    if (rows.has(key) && rows.get(key) !== amount) conflict = true
+    rows.set(key, amount)
+  }
+  const future = [...rows.keys()].filter((m) => m >= first).sort()
+  const prior = shift(first, -1)
+  if (!conflict && rows.size && (rows.has(prior) || future[0] === first)) {
+    if (rows.has(prior)) amounts.add(rows.get(prior)!)
+    else if (opening != null) amounts.add(opening)
+    if (future.every((m, i) => m === shift(first, i)) && rows.get(future.at(-1) ?? prior) === 0)
+      counts.add(future.length)
+  }
+  const count = counts.size === 1 ? [...counts][0]! : null
+  return {
+    capital: amounts.size === 1 ? [...amounts][0]! : null,
+    count: count != null && count <= 600 ? count : null,
+  }
+}

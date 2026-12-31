@@ -2,11 +2,11 @@ import type { Row, Summary } from '../domain/model.js'
 import { allocationByCategory, cashGroups, sectionIcon, sectionName, sections } from '../domain/categories.js'
 import { state } from '../core/state.js'
 import { $, btn, esc, icon, kpis } from '../ui/components.js'
-import { money } from '../core/format.js'
+import { label, money } from '../core/format.js'
 import { edit, list } from './journal.js'
 import { grocerySpent } from '../domain/receipts.js'
 import { monthTickets } from './groceries.js'
-import { loanLeft } from '../domain/loans.js'
+import { debtStatus } from '../domain/loans.js'
 import { scenarioYear } from '../domain/scenarios.js'
 import { isMealCard, items } from '../domain/budget.js'
 import { reserveAt } from '../domain/projects.js'
@@ -47,9 +47,33 @@ function specialist(t: Summary) {
     details = all.filter((x) => !x.included && x.kind === 'detail')
   const cardLines = t.rows.filter((x) => x.included)
   const explain = `<p class="small">${state.trial ? 'Les changements restent dans cette simulation.' : 'Les montants enregistrés alimentent directement le budget.'}${id === 12 ? ' Le journal ne déduit que le prélèvement.' : ''}</p>`
-  const lineTable = (entries: Row[]) =>
-    `<div class="table linked"><table><thead><tr><th>Opération</th><th>Prévu</th><th>Réel</th><th>Retenu</th></tr></thead><tbody>${entries.map((e) => `<tr><td>${btn('edit:' + state.rows.indexOf(e), esc(e.name), '', 'link')}<small>${esc(e.cat)}${e.day ? ' · le ' + e.day : ''}${e.account ? ' · ' + esc(e.account) : ''}</small>${e.parts?.length ? `<details><summary>${e.parts.length} subdivisions</summary>${e.parts.map((x) => `<small>${esc(x.name)} · ${money(x.amount)}</small>`).join('')}</details>` : ''}</td><td>${money(e.plan)}</td><td>${e.actual == null ? '—' : money(e.actual)}</td><td><b>${money(e.value)}</b></td></tr>`).join('')}</tbody></table></div>`
-  const display = (entries: Row[]) => (state.expert ? lineTable(entries) : list(entries))
+  const lineTable = (entries: Row[]) => {
+    const debts = id === 3 && entries === independent
+    let known = 0,
+      capital = 0
+    const rows = entries
+      .map((e) => {
+        const tracked = debts && !e.prepay
+        const action = (tracked ? 'debt:' : 'edit:') + state.rows.indexOf(e)
+        const status = tracked ? debtStatus(state.data, e, state.month) : null
+        if (status?.capital != null) {
+          known++
+          capital += status.capital
+        }
+        const prior = status && status.month !== state.month ? `<small>${label(status.month)}</small>` : ''
+        return `<tr ${tracked ? 'data-do="' + action + '"' : ''}><td>${btn(action, esc(e.name), '', 'link')}<small>${esc(e.cat)}${e.day ? ' · le ' + e.day : ''}${e.account ? ' · ' + esc(e.account) : ''}</small>${e.parts?.length ? `<details><summary>${e.parts.length} subdivisions</summary>${e.parts.map((x) => `<small>${esc(x.name)} · ${money(x.amount)}</small>`).join('')}</details>` : ''}</td>
+      <td>${money(e.plan)}</td><td>${e.actual == null ? '—' : money(e.actual)}</td><td><b>${money(e.value)}</b></td>
+      ${debts ? `<td>${status?.capital == null ? '—' : money(status.capital)}${prior}</td><td>${status?.count ?? '—'}${prior}</td>` : ''}</tr>`
+      })
+      .join('')
+    const total = entries.filter((e) => !e.prepay).length
+    const footer = debts
+      ? `<tfoot><tr><td>Total</td><td>${money(group.plan)}</td><td>${money(group.actual)}</td><td>${money(group.value)}</td><td>${known ? money(capital) : '—'}${known < total ? `<small>${known} sur ${total} renseignés</small>` : ''}</td><td></td></tr></tfoot>`
+      : ''
+    return `<div class="table linked ${debts ? 'debts' : ''}"><table><thead><tr><th>Opération</th><th>Prévu</th><th>Réel</th><th>Retenu</th>${debts ? '<th>Capital<br>restant dû</th><th>Mensualités<br>restantes</th>' : ''}</tr></thead><tbody>${rows}</tbody>${footer}</table></div>`
+  }
+  const display = (entries: Row[]) => (state.expert || id === 3 ? lineTable(entries) : list(entries))
+
   let extra = ''
   if (id === 2) {
     const b = state.data.baskets?.[state.month],
@@ -57,7 +81,8 @@ function specialist(t: Summary) {
     extra = `<p>Enveloppe · ${money(b?.limit ?? group.plan)} &nbsp; · &nbsp; Encore disponible <b>${money((b?.limit ?? group.plan) - spent)}</b></p>`
   }
   if (id === 3)
-    extra = `<p>Capital restant suivi · <b>${money((state.data.loans || []).reduce((s, l) => s + loanLeft(state.data, l, state.month), 0))}</b></p>`
+    extra =
+      '<p class="small">Touchez un crédit pour compléter son suivi. Faites défiler le tableau vers la droite pour voir les capitaux et les mensualités. Un tiret indique une valeur inconnue.</p>'
   if (id === 8)
     extra = `<p>Sur 12 mois, achats Amex inclus · <b>${money(scenarioYear(state.data, state.month).reduce((s, x) => s + allocationByCategory(items(state.data, x.date))[8]!, 0))}</b></p>`
   if (id === 11)

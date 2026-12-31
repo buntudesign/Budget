@@ -103,6 +103,17 @@ function validate(d: Budget): Budget {
   for (const e of d.entries)
     if (e.parts && (!Array.isArray(e.parts) || e.parts.some((p) => !name(p.name) || !money(p.amount))))
       throw Error('Subdivision invalide')
+  if (d.statements !== undefined && !Array.isArray(d.statements)) throw Error('Relevés invalides')
+  for (const s of d.statements ?? []) {
+    if (
+      !name(s.payment) ||
+      !monthOK(s.month) ||
+      (s.capital === null && s.count === null) ||
+      (s.capital !== null && !money(s.capital)) ||
+      (s.count !== null && (!Number.isInteger(s.count) || s.count < 0 || s.count > 600))
+    )
+      throw Error('Situation de crédit invalide')
+  }
   for (const loan of d.loans || []) {
     if (
       !name(loan.id) ||

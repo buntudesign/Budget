@@ -14,7 +14,7 @@ import { startBudget, replaceData, settings } from './features/settings.js'
 import { isCard, isMealCard, shift } from './domain/budget.js'
 import { compose, lunch } from './features/cards.js'
 import { chat, opening } from './features/insights.js'
-import { allocate, loanForm, loansPage } from './features/loans.js'
+import { debtForm, allocate, loanForm, loansPage } from './features/loans.js'
 import { uid } from './core/format.js'
 import { goalEdit, safety } from './features/projects.js'
 import { change } from './ui/changes.js'
@@ -24,7 +24,8 @@ setRenderer(drawPage)
 installPwa()
 document.addEventListener('click', (e) => {
   if (!(e.target instanceof Element)) return
-  const button = e.target.closest<HTMLButtonElement>('[data-do]')
+  if (e.target.closest('tr[data-do] details')) return
+  const button = e.target.closest<HTMLElement>('[data-do]')
   if (!button) return
   const [action = '', i] = button.dataset.do!.split(':'),
     entry = state.rows[Number(i)]!
@@ -132,13 +133,16 @@ document.addEventListener('click', (e) => {
       edit(entry)
       break
     case 'tick':
-      point(entry, button)
+      if (button instanceof HTMLButtonElement) point(entry, button)
       break
     case 'chat':
       chat()
       break
     case 'opening':
       opening()
+      break
+    case 'debt':
+      debtForm(entry)
       break
     case 'loans':
       loansPage()

@@ -256,3 +256,15 @@
     width: 100%;
   }
 }
+.debts tbody tr[data-do] {cursor:pointer}
+.debts tbody tr[data-do]:hover {background:#f1f8f6}
+.debts tfoot td, .debts tfoot td:first-child {
+  font-weight:700;
+  color:#075f51;
+  background:#e4f3ec;
+  border-top:2px solid #97cabe;
+}
+.debts th:first-child {position:sticky;left:0;background:white;z-index:1}
+.debts td:first-child {width:27%}
+.debts td small {white-space:normal}
+.debts td:nth-child(5) {min-width:110px}

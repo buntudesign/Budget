@@ -1,4 +1,4 @@
-import type { Loan } from './loans.js'
+import type { Loan, Statement } from './loans.js'
 import type { Entry, Ledger, totals } from './budget.js'
 export type Row = Entry & { value: number }
 export type Summary = ReturnType<typeof totals>
@@ -71,6 +71,7 @@ export interface Budget extends Ledger {
   reserveEnd?: string | null
   revision?: string
   scenarios?: Scenario[]
+  statements?: Statement[]
   loans?: Loan[]
   receipts?: Receipt[]
   openings?: Record<string, number>

@@ -528,3 +528,59 @@ test('Refuser les tickets sans quantité et les paniers incomplets', () => {
   db.baskets = { [db.month]: { items: [] } }
   assert.throws(() => validate(db))
 })
+test('Relevé de prêt et valeurs ambiguës', () => {
+  const { readDebt } = require('./.test/src/domain/documents.js')
+  const parse = (text) => readDebt(text, '2031-02', false)
+  assert.deepEqual(
+    parse('Capital restant dû au 01/02/2031 : 1 234,56 €\nNombre de mensualités restantes : 14'),
+    { capital: 123456, count: 14 },
+  )
+  assert.deepEqual(parse('Montant initial 2000 €\nMensualité 120 €'), { capital: null, count: null })
+  assert.deepEqual(parse('CRD : 0 €\n0 mensualité restante'), { capital: 0, count: 0 })
+  assert.equal(parse('CRD : 80 €\nCRD : 90 €').capital, null)
+})
+test('Échéancier, mois payé, échéance à venir et tableau incomplet', () => {
+  const { readDebt } = require('./.test/src/domain/documents.js')
+  const table =
+    'Date;Capital amorti;Capital restant dû;Assurance\n01/02/2031;20,00;40,00;5,00\n01/03/2031;20,00;20,00;5,00\n01/04/2031;20,00;0,00;5,00'
+  assert.deepEqual(readDebt(table, '2031-02', false), { capital: 6000, count: 3 })
+  assert.deepEqual(readDebt(table, '2031-02', true), { capital: 4000, count: 2 })
+  assert.deepEqual(readDebt(table, '2031-04', true), { capital: 0, count: 0 })
+  assert.equal(readDebt(table.replace(/01\/03.*\n/, ''), '2031-02', true).count, null)
+  assert.deepEqual(
+    readDebt(
+      'Date Échéance Capital restant dû\n01/02/2031 25,00 1 200,50\n01/03/2031 1 205,50 0,00',
+      '2031-02',
+      true,
+    ),
+    { capital: 120050, count: 1 },
+  )
+})
+test('Suivi par identifiant et par mois sans doubler une dépense', () => {
+  const { debtStatus } = require('./.test/src/domain/loans.js')
+  const db = fresh(),
+    entry = {
+      id: 'a',
+      name: 'Test',
+      plan: 100,
+      actual: 100,
+      cat: 'Crédits et dettes',
+      kind: 'expense',
+      start: '2031-02',
+      end: '2031-02',
+      step: 1,
+    }
+  db.entries.push(entry)
+  db.loans = [{ id: 'pa', payment: 'a', name: 'Test', start: '2031-02', capital: 300, rate: 0, term: 3 }]
+  const view = () => debtStatus(db, entry, '2031-02')
+  assert.equal(view().capital, 200)
+  assert.equal(view().count, 2)
+  db.statements = [{ payment: 'a', month: '2031-02', capital: 150, count: 1 }]
+  validate(db)
+  assert.equal(view().capital, 150)
+  assert.equal(debtStatus(db, { id: 'b' }, '2031-02').capital, null)
+  assert.equal(debtStatus(db, entry, '2031-01').capital, null)
+  assert.equal(totals(db, '2031-02').expense, 100)
+  db.statements[0].count = -1
+  assert.throws(() => validate(db))
+})

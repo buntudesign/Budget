@@ -1,10 +1,14 @@
+import type { Row } from '../domain/model.js'
+import type { Balance } from '../domain/loans.js'
+import { readDebt } from '../domain/documents.js'
+import { papers } from './documents.js'
 import { formValues } from '../ui/components.js'
 import { isCard, monthOK, oneMonth, rawItems, shift, totals } from '../domain/budget.js'
 import { state } from '../core/state.js'
 import { reserveAt } from '../domain/projects.js'
 import { $, amount, btn, dialog, esc, field, modal, opt, select } from '../ui/components.js'
 import { cents, euros, label, money, uid } from '../core/format.js'
-import { amortize, loanLeft } from '../domain/loans.js'
+import { amortize, loanLeft, debtStatus } from '../domain/loans.js'
 import { change } from '../ui/changes.js'
 
 function allocate() {
@@ -78,7 +82,7 @@ function loansPage() {
   const loans = state.data.loans || []
   modal(
     'Emprunts en cours',
-    `<div class="pair"><b>Capital restant · ${money(loans.reduce((s, l) => s + loanLeft(state.data, l, state.month), 0))}</b>${btn('loan', 'Ajouter', 'Plus', 'primary')}</div><p class="small">Au terme de ${label(state.month)}, après les paiements pointés. Les remboursements anticipés sont déduits du capital une fois en réel.</p>
+    `<div class="pair"><b>Capital des échéanciers · ${loans.length ? money(loans.reduce((s, l) => s + loanLeft(state.data, l, state.month), 0)) : '—'}</b>${btn('loan', 'Ajouter', 'Plus', 'primary')}</div><p class="small">Calcul des échéanciers uniquement, hors saisies manuelles et relevés. Au terme de ${label(state.month)}, après les paiements pointés. Les remboursements anticipés sont déduits du capital une fois en réel.</p>
  ${loans.map((l, i) => `<button class="line" data-do="loan:${i}"><span class="grow"><b>${esc(l.name)}</b><small>${l.term} mois · ${l.custom ? 'Tableau personnel' : l.rate + ' %'}</small></span><b>${money(loanLeft(state.data, l, state.month))}</b></button>`).join('') || '<p>Ajoutez un crédit et associez sa mensualité au journal.</p>'}
  ${btn('allocate', 'Affecter le reste', '', 'soft')}`,
   )
@@ -223,3 +227,72 @@ function loanForm(index: number) {
 }
 
 export { allocate, loanForm, loansPage }
+
+export function debtForm(entry: Row, text?: string) {
+  const month = state.month
+  const current = debtStatus(state.data, entry, month)
+  const found =
+    text === undefined
+      ? null
+      : readDebt(text, month, entry.actual != null && entry.actual > 0 && entry.actual >= entry.plan)
+  const linked = state.data.loans?.findIndex((l) => l.payment === entry.id) ?? -1
+  const saved = state.data.statements?.some((s) => s.payment === entry.id && s.month === month)
+  const note = found
+    ? [
+        found.capital == null ? 'Capital non identifié' : 'Capital détecté',
+        found.count == null ? 'Nombre de mensualités non identifié' : 'Mensualités détectées',
+      ].join(' · ') +
+      '. Vérifiez les valeurs avant de valider. Les champs non reconnus conservent leur ancienne valeur.'
+    : current.month !== month
+      ? 'Dernier relevé de ' + label(current.month) + '. Actualisez les valeurs pour ce mois.'
+      : linked >= 0 && !saved
+        ? 'Calcul selon les paiements pointés. Une saisie remplace ce calcul pour le mois affiché.'
+        : 'Ces informations ne changent pas le montant de la dépense.'
+  modal(
+    esc(entry.name),
+    `<p class="full">${label(month)} · Échéance retenue <b>${money(entry.value)}</b></p>
+    <p class="small full">${note}</p>` +
+      amount('balance', 'Capital restant dû', found?.capital ?? current.capital, false) +
+      field(
+        'remaining',
+        'Mensualités restantes',
+        found?.count ?? current.count ?? '',
+        'type="number" min="0" max="600" step="1" inputmode="numeric"',
+      ) +
+      (state.trial
+        ? ''
+        : `<button type="button" class="soft full" id="loanImport">Importer un relevé ou un tableau d’amortissement</button>`) +
+      (found
+        ? `<details class="full"><summary>Vérifier le texte extrait</summary><p style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(text?.slice(0, 20000) || 'Aucun texte lisible. Saisissez les valeurs manuellement.')}</p></details>`
+        : '') +
+      (saved
+        ? '<button type="button" id="clearBalance" class="link full">Retirer le relevé de ce mois</button>'
+        : ''),
+    (values) => {
+      const capital = values.balance ? cents(values.balance) : null
+      const count = values.remaining ? Number(values.remaining) : null
+      if (capital === null && count === null) return alert('Renseignez au moins une des deux valeurs.')
+      if (
+        capital !== null &&
+        count !== null &&
+        (capital === 0) !== (count === 0) &&
+        !confirm('Le capital et le nombre de mensualités semblent incohérents. Confirmer tout de même ?')
+      )
+        return
+      return update({ capital, count })
+    },
+    btn('edit:' + state.rows.indexOf(entry), 'Modifier la dépense', '', 'link') +
+      (linked >= 0 ? btn('loan:' + linked, 'Échéancier', '', 'link') : ''),
+  )
+  function update(balance?: Balance) {
+    return change('Suivi du crédit · ' + entry.name, (d) => {
+      d.statements = (d.statements ?? []).filter((s) => s.payment !== entry.id || s.month !== month)
+      if (balance) d.statements.push({ ...balance, payment: entry.id, month })
+    })
+  }
+  if (saved)
+    $('#clearBalance').onclick = () => {
+      void update()
+    }
+  if (!state.trial) $('#loanImport').onclick = () => papers((result) => debtForm(entry, result))
+}
