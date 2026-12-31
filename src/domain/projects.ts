@@ -220,3 +220,9 @@ function reserveAt(db: Budget, date: string) {
 }
 
 export { project, reserveAt }
+
+export function savingsHistory(db: Budget, month: string) {
+  return Object.entries(db.savings ?? {})
+    .filter(([date]) => date.slice(0, 7) <= month)
+    .sort(([a], [b]) => b.localeCompare(a))
+}

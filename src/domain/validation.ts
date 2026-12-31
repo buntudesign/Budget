@@ -185,6 +185,20 @@ function validate(d: Budget): Budget {
   for (const [month, c] of Object.entries(d.cards || {}))
     if (!monthOK(month) || !name(c.id) || !Array.isArray(c.ids) || !c.ids.every(name))
       throw Error('Carte invalide')
+  if (d.savings !== undefined) {
+    if (!d.savings || typeof d.savings !== 'object' || Array.isArray(d.savings))
+      throw Error('Historique d’épargne invalide')
+    for (const [date, value] of Object.entries(d.savings)) {
+      if (
+        !monthOK(date.slice(0, 7)) ||
+        date.length !== 10 ||
+        !Number.isFinite(Date.parse(date)) ||
+        new Date(date).toISOString().slice(0, 10) !== date ||
+        !money(value)
+      )
+        throw Error('Date ou montant d’épargne invalide')
+    }
+  }
   for (const [month, v] of Object.entries(d.openings || {}))
     if (!monthOK(month) || !money(Math.abs(v)) || typeof v !== 'number') throw Error('Solde invalide')
   return d

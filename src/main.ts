@@ -15,7 +15,7 @@ import { managedFood, isCard, isMealCard, shift } from './domain/budget.js'
 import { compose, lunch } from './features/cards.js'
 import { chat, opening } from './features/insights.js'
 import { debtForm, allocate, loanForm, loansPage } from './features/loans.js'
-import { goalEdit, safety } from './features/projects.js'
+import { goalEdit, safety, editSavings, removeSavings } from './features/projects.js'
 import { change } from './ui/changes.js'
 
 dialog.addEventListener?.('invalid', openInvalid, true)
@@ -185,6 +185,12 @@ document.addEventListener('click', (e) => {
         change('Retrait du projet · ' + state.data.goals[Number(i)]!.name, (d) =>
           d.goals.splice(Number(i), 1),
         )
+      break
+    case 'savings':
+      editSavings(i)
+      break
+    case 'removeSavings':
+      if (i) removeSavings(i)
       break
     case 'reserve':
       safety()

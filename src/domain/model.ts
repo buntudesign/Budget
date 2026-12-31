@@ -78,6 +78,7 @@ export interface Budget extends Ledger {
   statements?: Statement[]
   loans?: Loan[]
   receipts?: Receipt[]
+  savings?: Record<string, number>
   openings?: Record<string, number>
 }
 export interface Paper {

@@ -4,7 +4,7 @@ import { formValues } from '../ui/components.js'
 import { $, amount, btn, esc, field, icon, modal } from '../ui/components.js'
 import { cents, label, money, uid } from '../core/format.js'
 import { state } from '../core/state.js'
-import { project, reserveAt } from '../domain/projects.js'
+import { project, reserveAt, savingsHistory } from '../domain/projects.js'
 import { monthOK, shift } from '../domain/budget.js'
 import { change } from '../ui/changes.js'
 
@@ -138,3 +138,69 @@ function safety() {
 }
 
 export { goalEdit, projects, safety, verdictBox }
+
+const shortDate = (date: string) => date.split('-').reverse().join('/')
+export function savingsPanel() {
+  const history = savingsHistory(state.data, state.month)
+  const latest = history[0]
+  return `<section class="tip sp">
+  <div class="pair"><b>Épargne disponible</b>${btn('savings', latest ? 'Actualiser' : 'Renseigner', 'PiggyBank', 'soft')}</div>
+  ${latest ? `<div class="pair"><strong class="pos">${money(latest[1])}</strong>${btn('savings:' + latest[0], 'Au ' + shortDate(latest[0]), 'Pencil', 'link')}</div>` : '<p class="small">Aucun solde renseigné à cette date.</p>'}
+  <small>Solde déclaré, hors revenus et dépenses du mois.</small>
+  ${history.length > 1 ? `<details><summary>Historique des soldes</summary>${history.map(([date, value]) => btn('savings:' + date, shortDate(date) + ' · ' + money(value), 'Pencil', 'line')).join('')}</details>` : ''}
+  </section>`
+}
+export function editSavings(original?: string) {
+  const now = new Date()
+  const today = [
+    now.getFullYear(),
+    String(now.getMonth() + 1).padStart(2, '0'),
+    String(now.getDate()).padStart(2, '0'),
+  ].join('-')
+  const lastDay = new Date(Date.UTC(+state.month.slice(0, 4), +state.month.slice(5), 0))
+    .toISOString()
+    .slice(0, 10)
+  const date = original ?? (lastDay < today ? lastDay : today)
+  const existing = state.data.savings?.[date]
+  modal(
+    'Épargne disponible',
+    field('date', 'Date du solde', date, `type="date" min="1900-01-01" max="${today}" required`) +
+      amount('balance', 'Solde disponible', existing) +
+      '<p class="small full">Indiquez le montant total disponible à cette date. Chaque nouveau solde remplace le précédent à partir de sa date. Les versements du budget et l’épargne des projets restent séparés.</p>',
+    (values) => {
+      const day = values.date!,
+        value = cents(values.balance)
+      if (!monthOK(day.slice(0, 7)) || day > today || !Number.isSafeInteger(value) || value < 0)
+        return alert('Vérifiez la date et le solde.')
+      const previous = state.data.savings?.[day]
+      if (
+        previous != null &&
+        day !== original &&
+        !confirm(
+          'Remplacer le solde du ' +
+            shortDate(day) +
+            ' de ' +
+            money(previous) +
+            ' par ' +
+            money(value) +
+            ' ?',
+        )
+      )
+        return
+      return change(
+        'Épargne disponible au ' + shortDate(day) + ' · ' + money(value),
+        (d) => {
+          d.savings ??= {}
+          if (original && original !== day) delete d.savings[original]
+          d.savings[day] = value
+        },
+        day.slice(0, 7) > state.month ? day.slice(0, 7) : state.month,
+      )
+    },
+    original ? btn('removeSavings:' + original, 'Supprimer', 'Trash2', 'danger') : '',
+  )
+}
+export function removeSavings(date: string) {
+  if (confirm('Supprimer le solde du ' + shortDate(date) + ' ?'))
+    void change('Suppression du solde d’épargne du ' + shortDate(date), (d) => delete d.savings?.[date])
+}

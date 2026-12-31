@@ -1,3 +1,4 @@
+import { savingsPanel } from './projects.js'
 import type { Row, Summary } from '../domain/model.js'
 import { allocationByCategory, cashGroups, sectionIcon, sectionName, sections } from '../domain/categories.js'
 import { state } from '../core/state.js'
@@ -94,7 +95,9 @@ function specialist(t: Summary) {
   if (id === 8)
     extra = `<p>Sur 12 mois, achats à débit différé inclus · <b>${money(scenarioYear(state.data, state.month).reduce((s, x) => s + allocationByCategory(items(state.data, x.date))[8]!, 0))}</b></p>`
   if (id === 11)
-    extra = `<p>Réserve du mois · ${money(reserveAt(state.data, state.month))} &nbsp; · &nbsp; Épargne déclarée sur les projets · ${money(state.data.goals.reduce((s, g) => s + g.saved, 0))}</p>`
+    extra =
+      savingsPanel() +
+      `<p>Réserve du mois · ${money(reserveAt(state.data, state.month))} &nbsp; · &nbsp; Épargne déclarée sur les projets · ${money(state.data.goals.reduce((s, g) => s + g.saved, 0))}</p>`
   return `<section class="card spaces"><div class="pair">${btn('page:5', '← Mon budget', '', 'link')}${btn('page:1', 'Journal', 'ListChecks', 'link')}</div>
  ${kpis([
    ['Prévu', group.plan],

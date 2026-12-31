@@ -783,3 +783,19 @@ test('Carte déjeuner et débit différé séparés, un seul débit au budget', 
   assert.equal(totals(db, m).income, 1000)
   assert.equal(cashGroups(items(db, m))[12].members.length, 1)
 })
+
+test('Épargne disponible · dernier solde daté, zéro, historique et absence de double comptage', () => {
+  const { savingsHistory } = require('./.test/src/domain/projects.js')
+  const db = fresh(),
+    month = '2032-02',
+    before = totals(db, month)
+  assert.deepEqual(savingsHistory(db, month), [])
+  db.savings = { '2032-02-29': 12345, '2032-01-08': 111, '2032-02-03': 230, '2032-04-02': 0 }
+  validate(db)
+  assert.deepEqual(savingsHistory(db, '2031-12'), [])
+  assert.deepEqual(savingsHistory(db, '2032-03')[0], ['2032-02-29', 12345])
+  assert.equal(savingsHistory(db, '2032-04')[0][1], 0)
+  assert.deepEqual(totals(db, month), before)
+  for (const bad of [{ '2031-02-29': 50 }, { '2032-02-02': -1 }, { '2032-02-02': 0.5 }, []])
+    assert.throws(() => validate({ ...db, savings: bad }))
+})
