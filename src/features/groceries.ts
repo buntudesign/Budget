@@ -8,6 +8,8 @@ import { mealCard, rawItems } from '../domain/budget.js'
 import { change } from '../ui/changes.js'
 import { monthLine } from '../core/transactions.js'
 
+import { groceryPeriods, type GroceryFrequency } from '../domain/grocery-periods.js'
+
 const shortDate = (d: string) => d.split('-').reverse().join('/')
 function ticketBook() {
   const list = [...(state.data.receipts || [])].reverse().sort((a, b) => b.date.localeCompare(a.date))
@@ -43,6 +45,35 @@ function basket(entry?: Entry | null, ticketChoice: Receipt | null = null) {
   filter.value = ticketChoice ? 'active' : 'all'
   let net = 0,
     finance: ReturnType<ReturnType<typeof fundingEditor>>
+  const frequency = form.querySelector<HTMLSelectElement>('[name="foodFrequency"]')!
+  const rollover = form.querySelector<HTMLInputElement>('[name="foodRollover"]')!
+  const periodArea = $('#foodPeriods')
+  let periodActual = [...(old?.periodActual ?? [])]
+  function paintPeriods() {
+    const limit = cents(form.elements.limit.value)
+    if (!Number.isSafeInteger(limit) || limit < 0) return
+    const periods = groceryPeriods(state.month, limit, frequency.value as GroceryFrequency, periodActual, rollover.checked)
+    periodArea.innerHTML = periods.map((p, i) => `<div class="fields"><div><b>Du ${p.start} au ${p.end}</b><small>Disponible : ${money(p.available)}</small><small class="${p.difference < 0 ? 'neg' : 'pos'}">Écart : ${money(p.difference)}</small></div>${amount('period' + i, 'Dépense réelle', p.spent)}</div>`).join('')
+  }
+  let previousFrequency = frequency.value
+  frequency.onchange = () => {
+    if (periodActual.some(Boolean) && !confirm('Réinitialiser les dépenses par période ?')) {
+      frequency.value = previousFrequency
+      return
+    }
+    previousFrequency = frequency.value
+    periodActual = []
+    paintPeriods()
+  }
+  rollover.onchange = paintPeriods
+  form.elements.limit.addEventListener('change', paintPeriods)
+  periodArea.onchange = () => {
+    const values = [...periodArea.querySelectorAll<HTMLInputElement>('input')].map(input => cents(input.value))
+    if (values.some(v => !Number.isSafeInteger(v) || v < 0)) return
+    periodActual = values
+    paintPeriods()
+  }
+  paintPeriods()
   const funds = fundingEditor(old, sum)
   function sum() {
     let total = 0
@@ -177,6 +208,10 @@ function basket(entry?: Entry | null, ticketChoice: Receipt | null = null) {
             manualPrice: p !== lastPrice,
           })),
           ...finance,
+          frequency: frequency.value as GroceryFrequency,
+          rollover: rollover.checked,
+          periodActual,
+          linked: old?.linked ?? false,
           id,
         }
         if (apply)
@@ -210,6 +245,10 @@ function groceryPanel(old: Basket | undefined, chosen?: Entry) {
   const budget = old?.limit ?? chosen?.plan ?? card?.value ?? 0
   return `<section class="foodBudget"><div class="fields">${amount('limit', 'Enveloppe du mois', budget)}<div><small>Encore disponible</small><b id="availableFood"></b></div></div>
  <div class="track"><div id="spentBar"></div></div><small id="foodStatus"></small>
+ <div class="fields">${select('foodFrequency', 'Fréquence des courses', [['weekly','Hebdomadaire'],['twice','Deux fois par mois'],['three','Trois fois par mois'],['monthly','Mensuelle']].map(([v,n]) => opt(v!,n!,old?.frequency ?? 'monthly')).join(''))}</div>
+ <label class="box"><input name="foodRollover" type="checkbox" ${old?.rollover ? 'checked' : ''}>Reporter le disponible à la période suivante</label>
+ <p class="small">Suivi par période : ces montants ne sont pas encore synchronisés avec les tickets ni le budget.</p>
+ <div id="foodPeriods"></div>
  <details><summary>Financement, collecte et paiements</summary>
  <p class="small">Indiquez les fonds prévus, la somme reçue et le moyen de paiement. La colonne « Payé » est réservée aux achats sans ticket intégré.</p>
  <div id="funds"></div><button type="button" class="soft" id="moreFunds">+ Financement</button><p id="fundSummary"></p>
