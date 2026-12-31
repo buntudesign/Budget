@@ -70,7 +70,7 @@ function allocationByCategory(lines: Row[]) {
 }
 const defaults = sections.flatMap(([, , ...categories]) => categories)
 const sectionName = (i: number) =>
-  sections[i]?.[0] || ['American Express', 'Virements internes'][i - 12] || ''
+  sections[i]?.[0] || ['Carte à débit différé', 'Virements internes'][i - 12] || ''
 const sectionIcon = (i: number) => sections[i]?.[1] || (i === 12 ? 'CreditCard' : 'ArrowLeftRight')
 
 export { allocationByCategory, cashGroups, defaults, sectionIcon, sectionName, sections }

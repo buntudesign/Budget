@@ -112,6 +112,9 @@ function validate(d: Budget): Budget {
   for (const e of d.entries) {
     if (
       !name(e.id) ||
+      (e.cardMonthly !== undefined && typeof e.cardMonthly !== 'boolean') ||
+      (e.purchaseDate !== undefined &&
+        (typeof e.purchaseDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(e.purchaseDate))) ||
       !name(e.name) ||
       !name(e.cat) ||
       !['income', 'expense', 'detail', 'transfer'].includes(e.kind) ||

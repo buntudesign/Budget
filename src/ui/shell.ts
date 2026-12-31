@@ -89,7 +89,7 @@ function menu() {
      ? `<div class="menuList">
  ${link(0, 'Accueil')}${link(5, 'Mon budget')}${link(1, 'Journal')}${link(7, 'Simulations')}
  <h3>Mes tableaux</h3>
- ${state.expert ? [0, 2, 12, 3, 8, 4, 11].map(space).join('') : [2, 11].map(space).join('')}
+ ${state.expert ? [0, 2, 12, 3, 8, 4, 11].map(space).join('') : [2, 12, 11].map(space).join('')}${btn('lunch', 'Carte déjeuner', 'CreditCard')}
  ${link(3, 'Projets et réserve')}${state.expert ? link(8) + link(2) + link(4) : ''}
  <h3>Outils</h3>
  ${state.trial ? '' : btn('docs', 'Documents', 'FileText')}${btn('chat', 'Discuter avec MAP', 'Lightbulb')}

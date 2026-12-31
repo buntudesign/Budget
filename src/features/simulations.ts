@@ -118,7 +118,7 @@ function simulations() {
   ${btn('removeTrial:' + i, active ? 'Abandonner' : 'Supprimer', '', 'danger')}</div></article>`
    })
    .join('')}
- ${!all.length ? '<p>Essayez par exemple de modifier le montant Amex ou de prévoir un remboursement anticipé.</p>' : ''}</section>
+ ${!all.length ? '<p>Essayez par exemple de modifier le débit différé ou de prévoir un remboursement anticipé.</p>' : ''}</section>
  ${all.length ? `<section class="card spaces"><h2>Comparaison sur 12 mois</h2><p class="small">Restes mensuels avant réserve, d’après les opérations saisies. Le cumul ne comprend pas le solde de départ.</p>${compareTable(base, all, state.month)}</section>` : ''}</div>`
 }
 function confirmTrial(i: number) {

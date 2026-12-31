@@ -58,7 +58,7 @@ function miniTools() {
   return `<section class="card"><div class="pair"><h2>Mon budget</h2>${btn('page:5', 'Tous les postes', 'ArrowRight', 'link')}</div><div class="shortcuts">${(
     [
       [2, 'Courses'],
-      [12, 'Amex'],
+      [12, 'Débit différé'],
       [3, 'Emprunts'],
       [11, 'Épargne'],
     ] as const

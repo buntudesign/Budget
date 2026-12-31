@@ -15,7 +15,6 @@ import { managedFood, isCard, isMealCard, shift } from './domain/budget.js'
 import { compose, lunch } from './features/cards.js'
 import { chat, opening } from './features/insights.js'
 import { debtForm, allocate, loanForm, loansPage } from './features/loans.js'
-import { uid } from './core/format.js'
 import { goalEdit, safety } from './features/projects.js'
 import { change } from './ui/changes.js'
 
@@ -38,7 +37,9 @@ document.addEventListener('click', (e) => {
   if (state.saving && action !== 'close') return
   if (
     state.trial &&
-    ['tick', 'docs', 'invite', 'import', 'export', 'reset', 'undo', 'settings', 'join'].includes(action)
+    ['tick', 'statement', 'docs', 'invite', 'import', 'export', 'reset', 'undo', 'settings', 'join'].includes(
+      action,
+    )
   )
     return alert('Quittez la simulation pour utiliser cette fonction sur votre budget.')
   if (state.trial && ['edit', 'manual', 'remove', 'editCost'].includes(action) && entry?.actual != null)
@@ -167,18 +168,11 @@ document.addEventListener('click', (e) => {
     case 'carryCard':
       reportMonth(true)
       break
+    case 'statement':
+      papers(undefined, true)
+      break
     case 'amex':
-      compose(
-        state.rows.find(isCard) || {
-          id: uid(),
-          kind: 'expense',
-          cat: 'Carte à débit différé',
-          name: 'American Express',
-          plan: 0,
-          start: state.month,
-          newCard: true,
-        },
-      )
+      compose()
       break
     case 'remove':
       removeEntry(entry)

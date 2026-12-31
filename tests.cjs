@@ -737,3 +737,49 @@ test('Courses · ticket compté une fois, budget verrouillé et report du mois s
   assert.equal(totals(db, '2032-01').expense, 30000)
   assert.equal(totals(db, '2032-01').rows[0].actual, null)
 })
+
+test('Débit différé · relevé Amex, deux dates, paiements et avoirs', () => {
+  const { operations, kinds, detectType } = require('./.test/src/domain/documents.js')
+  const text =
+    'Relevé American Express\n03 déc. 04 déc. Netflix 12,00\n07 déc. 08 déc. Billet 65,00\n09 déc. 10 déc. Paiement reçu 300,00 CR\n11 déc. 12 déc. Retour 15,00 CR\nTotal des dépenses 77,00'
+  assert.equal(detectType(text), kinds[5])
+  const ops = operations(text, kinds[5], '2031-01')
+  assert.deepEqual(
+    ops.map((o) => [o.name, o.value, !!o.unknown]),
+    [
+      ['Netflix', 1200, false],
+      ['Billet', 6500, false],
+      ['Retour', 1500, true],
+    ],
+  )
+  assert.equal(ops[0].date, '2030-12-03')
+  const csv =
+    'Date,Description,Amount\n"03/02/2031","Marchand","12,45"\n"04/02/2031","Paiement reçu","-300,00"'
+  assert.equal(operations(csv, kinds[5], '2031-03')[0].value, 1245)
+})
+test('Carte déjeuner et débit différé séparés, un seul débit au budget', () => {
+  const { items, totals, isCard, mealCard } = require('./.test/src/domain/budget.js')
+  const db = fresh(),
+    m = db.month
+  db.entries = [
+    ['Carte déjeuner', 'income', 1000],
+    ['Carte à débit différé', 'expense', 0],
+    ['Test', 'detail', 250],
+  ].map(([name, kind, plan], i) => ({
+    id: String(i),
+    name,
+    kind,
+    cat: i ? 'Carte à débit différé' : 'Revenus',
+    plan,
+    start: m,
+    end: m,
+    step: 1,
+  }))
+  db.cards = { [m]: { id: '1', ids: ['2'] } }
+  assert.equal(sectionName(12), 'Carte à débit différé')
+  assert.equal(mealCard(db, m).value, 1000)
+  assert.equal(items(db, m).find(isCard).value, 250)
+  assert.equal(totals(db, m).expense, 250)
+  assert.equal(totals(db, m).income, 1000)
+  assert.equal(cashGroups(items(db, m))[12].members.length, 1)
+})

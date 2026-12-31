@@ -22,6 +22,8 @@ export interface Entry {
   value?: number
   included?: boolean
   composed?: boolean
+  cardMonthly?: boolean
+  purchaseDate?: string
   docId?: string
   pointOnly?: boolean
   autoLoan?: string
@@ -44,7 +46,10 @@ function shift(m: string, n: number) {
 function distance(a: string, b: string) {
   return (+b.slice(0, 4) - +a.slice(0, 4)) * 12 + (+b.slice(5) - +a.slice(5))
 }
-const isCard = (e: Entry) => e.kind === 'expense' && /american[ -]*express|\bamex\b/i.test(e.name)
+const isCard = (e: Entry) =>
+  e.kind === 'expense' &&
+  (/american[ -]*express|\bamex\b/i.test(e.name) ||
+    /^carte (?:a |à |de )?d[eé]bit diff[eé]r[eé]$/i.test(e.name))
 export function managedFood(db: Ledger, m: string, id?: string) {
   const b = db.baskets?.[m]
   return !!b?.linked && (id === undefined || id === b.id)
@@ -148,11 +153,11 @@ function carry(db: Ledger, from: string, onlyCard = false) {
   const bundle = card?.composed ? db.cards?.[from] : null,
     ids = new Set(bundle?.ids || [])
   const inBundle = (x: Entry) => x.id === card?.id || ids.has(x.id)
-  if (onlyCard && !card) throw Error('Aucun prélèvement Amex.')
+  if (onlyCard && !card) throw Error('Aucune carte à débit différé.')
   const protectedCard = card && dest.some((x) => x.actual != null && inBundle(x))
   const result = { copied: 0, protected: 0, to, replaced: 0 }
   if (protectedCard && onlyCard)
-    throw Error('Une ligne Amex est déjà pointée le mois suivant. Son montant réel est conservé.')
+    throw Error('Le débit différé est déjà pointée le mois suivant. Son montant réel est conservé.')
   if (card && !protectedCard) {
     db.cards ??= {}
     if (bundle) db.cards[to] = structuredClone(bundle)

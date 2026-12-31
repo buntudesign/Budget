@@ -4,7 +4,14 @@ import type { Operation } from './model.js'
 import { euroText, plain } from '../core/format.js'
 import { parseTicket, receiptQuantity } from './receipts.js'
 
-const kinds = ['Fiche de paie', 'Ticket de caisse', 'Relevé bancaire', 'Facture', 'Autre document'] as const
+const kinds = [
+  'Fiche de paie',
+  'Ticket de caisse',
+  'Relevé bancaire',
+  'Facture',
+  'Autre document',
+  'Relevé American Express',
+] as const
 function readDate(str: string, month: string) {
   const t = plain(str)
   const iso = t.match(/\b(20\d\d)-(\d\d)-(\d\d)\b/)
@@ -26,6 +33,13 @@ function readDate(str: string, month: string) {
 }
 function detectType(txt: string) {
   const t = plain(txt)
+  if (
+    /american express|\bamex\b/.test(t.slice(0, 500)) &&
+    /date (?:de |d )?(?:l )?(?:operation|transaction|traitement)|releve (?:de votre carte|american express)|achats et debits/.test(
+      t,
+    )
+  )
+    return kinds[5]
   if (/ticket de caisse|selfscan|caisse.*ticket|article[;\t]/.test(t)) return kinds[1]
   if (
     /bulletin (de )?(paie|salaire)|net (a payer|paye|verse)|prelevement a la source/.test(t) &&
@@ -101,10 +115,21 @@ function operations(text: string, type: string, month: string) {
     .map((x) => x.trim())
     .filter(Boolean)
   const res: Operation[] = [],
-    bank = type === kinds[2],
+    deferred = type === kinds[5],
+    bank = type === kinds[2] || deferred,
     pay = type === kinds[0]
   function add(name: string, v: number, date: string, unknown = false) {
     if (!Number.isSafeInteger(v) || !v || Math.abs(v) > 1e11) return
+    if (deferred) {
+      if (
+        /paiement recu|prelevement (?:automatique|recu|de votre)|reglement recu|merci pour votre|solde precedent|payment received|^total\b/.test(
+          plain(name),
+        )
+      )
+        return
+      unknown = unknown || /remboursement|avoir\b|refund/.test(plain(name))
+      v = -Math.abs(v)
+    }
     res.push({
       name: name.trim().slice(0, 180),
       date: date || month + '-01',
@@ -116,14 +141,52 @@ function operations(text: string, type: string, month: string) {
   }
   if (bank) {
     let header: string[] | undefined
-    for (const l of lines) {
+    let comma = false
+    for (let l of lines) {
+      if (deferred) {
+        if (/^"?date.*,(?:.*)(?:montant|amount)/i.test(l) && !/[;\t]/.test(l)) comma = true
+        if (comma && l.length < 5000) l = l.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).join(';')
+        l = l
+          .replace(
+            /\b(\d{1,2})\s+(janv?(?:ier)?|f[eé]v(?:r|rier)?|mars?|avr(?:il)?|mai|juin|juil(?:let)?|ao[uû]t|sept?(?:embre)?|oct(?:obre)?|nov(?:embre)?|d[eé]c(?:embre)?)\.?(?:\s+(20\d\d))?(?=\s|$|;)/gi,
+            (_, day: string, mo: string, year: string) => {
+              const index = [
+                'jan',
+                'fev',
+                'mar',
+                'avr',
+                'mai',
+                'juin',
+                'juil',
+                'aou',
+                'sep',
+                'oct',
+                'nov',
+                'dec',
+              ].findIndex((m) => plain(mo).startsWith(m))
+              if (index < 0) return _
+              return (
+                day.padStart(2, '0') + '/' + String(index + 1).padStart(2, '0') + (year ? '/' + year : '')
+              )
+            },
+          )
+          .replace(/(\d{2})\s*(?:cr|credit)\s*$/i, '$1 CR')
+      }
       if (/solde|totaux|total des/i.test(l)) continue
       const parts = l.split(/[;\t]/).map((s) => s.replace(/"/g, '').trim())
-      if (parts.length > 1 && /date/i.test(l) && /montant|debit|credit/i.test(plain(l))) {
+      if (parts.length > 1 && /date/i.test(l) && /montant|amount|debit|credit/i.test(plain(l))) {
         header = parts.map(plain)
         continue
       }
-      const date = readDate(l, month)
+      let date = readDate(l, month)
+      if (
+        deferred &&
+        date &&
+        month.endsWith('-01') &&
+        date.slice(5, 7) === '12' &&
+        !/20\d\d/.test(l.slice(0, 12))
+      )
+        date = String(Number(month.slice(0, 4)) - 1) + date.slice(4)
       if (!date) continue
       if (parts.length > 1 && header) {
         const val = (rx: RegExp) => parts[header!.findIndex((k) => rx.test(k))] || ''
@@ -131,16 +194,30 @@ function operations(text: string, type: string, month: string) {
           credit = val(/credit/),
           signed = val(/montant|amount|somme/)
         const v = euroText(credit) || -Math.abs(euroText(debit)) || euroText(signed)
-        add(val(/libelle|^operation|description|detail|tiers|^label/) || parts[1] || 'Opération', v, date)
+        add(
+          val(/libelle|^operation|description|detail|tiers|^label/) || parts[1] || 'Opération',
+          v,
+          date,
+          deferred && (!!euroText(credit) || euroText(signed) < 0),
+        )
         continue
       }
+      if (deferred)
+        l = l.replace(/^(\d)\//, '0$1/').replace(/^(\d\d\/\d\d(?:\/\d{2,4})?)\s+(\d)\//, '$1 0$2/')
+      const refund = deferred && /\sCR$/i.test(l)
+      if (refund) l = l.slice(0, -3)
       const a = l.match(
         /^(\d{1,4}[-/]\d\d(?:[-/]\d{2,4})?)[;\s]+(?:\d\d\/\d\d(?:\/\d{2,4})?\s+)?(.+?)[;\s]+([+\-−]?\s*(?:\d{1,3}(?:[ .]\d{3})+|\d+)[,.]\d\d)\s*(?:€|EUR)?$/i,
       )
       if (!a) continue
       const v = euroText(a[3]!.replace('−', '-')),
         signed = /[-+−]/.test(a[3]!)
-      add(a[2]!, signed ? v : /salaire|vir.*recu|remboursement/.test(plain(a[2]!)) ? v : -v, date, !signed)
+      add(
+        a[2]!,
+        signed ? v : /salaire|vir.*recu|remboursement/.test(plain(a[2]!)) ? v : -v,
+        date,
+        deferred ? refund || v < 0 : !signed,
+      )
     }
     return res
   }

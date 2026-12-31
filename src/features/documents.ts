@@ -36,14 +36,15 @@ import { grocerySummary } from '../domain/grocery-periods.js'
 import { ticketSum } from '../domain/receipts.js'
 import { change } from '../ui/changes.js'
 import { ticketBook } from './groceries.js'
-import { go } from '../ui/navigation.js'
+import { compose } from './cards.js'
+import { go, goMonth, openSection } from '../ui/navigation.js'
 
 type LoanReview = (text: string) => void
-function papers(reviewLoan?: LoanReview) {
+function papers(reviewLoan?: LoanReview, cardMode = false) {
   modal(
     'Mes documents',
     `<p class="small">${state.blank ? 'Essai sans clé. Utilisez des fichiers fictifs. Tout disparaît au rechargement.' : 'Documents chiffrés dans ce navigateur uniquement. Gardez les originaux, ils ne figurent pas dans la sauvegarde JSON.'}</p>
- <div class="fields sp">${select('doctype', 'Document', reviewLoan ? options(['Relevé ou échéancier de prêt'], 'Relevé ou échéancier de prêt') : options(['Automatique', ...kinds], 'Automatique'))}${field('period', 'Mois', state.month, 'type="month" min="1900-01" max="2199-12" required')}</div>
+ <div class="fields sp">${select('doctype', 'Document', reviewLoan ? options(['Relevé ou échéancier de prêt'], 'Relevé ou échéancier de prêt') : options(['Automatique', ...kinds], cardMode ? kinds[5] : 'Automatique'))}${field('period', cardMode ? 'Mois du débit' : 'Mois', state.month, 'type="month" min="1900-01" max="2199-12" required')}</div>
  <label class="pick">${icon('Upload', 26)}${reviewLoan ? 'Choisir un relevé ou un tableau d’amortissement' : 'Choisir des fichiers'}
  <small>Excel (.xlsx, .xls), photo, PDF, CSV ou texte · 20 Mo par fichier</small>
  <input id="papers" type="file" multiple accept=".xlsx,.xls,.pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,.avif,.bmp,.txt,.csv,.tsv"></label>
@@ -119,7 +120,9 @@ function papers(reviewLoan?: LoanReview) {
       if (integrated && !reviewLoan) {
         record.disabled = true
         record.textContent = 'Intégré'
-      } else record.onclick = () => readQueue([item], reviewLoan)
+      } else
+        record.onclick = () =>
+          readQueue([cardMode ? { ...item, type: kinds[5], month: period.value } : item], reviewLoan)
       remove.onclick = async () => {
         if (!confirm('Supprimer la copie de « ' + item.name + ' » de MAP ?')) return
         try {
@@ -243,10 +246,30 @@ function reviewDocument(
   done: (saved?: boolean) => boolean,
   excel?: { ops: Operation[]; skipped: number; docId: string; sheet: string; back: () => void },
 ) {
-  let type = excel ? 'Excel' : item.type === 'Automatique' ? detectType(text) : item.type
+  let type =
+    item.type === kinds[5]
+      ? kinds[5]
+      : excel
+        ? 'Excel'
+        : item.type === 'Automatique'
+          ? detectType(text)
+          : item.type
   const month = item.month,
     docId = excel?.docId ?? item.id
   function draw() {
+    if (type === kinds[5]) {
+      const ops = excel?.ops ?? operations(text, type, month)
+      goMonth(month)
+      openSection(12)
+      compose(undefined, {
+        ops,
+        docId,
+        name: item.name,
+        done,
+        text: text || ops.map((o) => o.date + ' · ' + o.name + ' · ' + money(o.value)).join('\n'),
+      })
+      return
+    }
     const receipt = type === kinds[1],
       bank = type === kinds[2]
     const parsed = receipt ? readReceipt(text) : null

@@ -104,15 +104,15 @@ function answer(q: string, t: Summary) {
   }
   if (!t.rows.length)
     return 'Aucune opération en ' + label(state.month) + '. Ajoutez vos revenus et dépenses dans le journal.'
-  if (/amex|american express/.test(s)) {
+  if (/amex|american express|debit differe/.test(s)) {
     const c = t.rows.find(isCard)
     return c
-      ? 'Amex · ' +
+      ? 'Débit différé · ' +
           money(c.value) +
           (c.composed
             ? ' dont ' + (top(t.rows.filter((e) => e.included)) || 'aucun achat')
             : ' au montant manuel. Ouvrez la ligne pour choisir les achats du mois.')
-      : 'Ajoutez American Express depuis le menu.'
+      : 'Ouvrez Carte à débit différé dans le menu.'
   }
   if (/econom|amelior|redui|baisser|conseil/.test(s)) return advice
   if (/reste a payer|a venir|prochain|encore a payer/.test(s))
@@ -125,7 +125,7 @@ function answer(q: string, t: Summary) {
       match.name +
       ' · ' +
       money(match.value) +
-      (match.included ? ' inclus dans Amex' : match.actual == null ? ' prévu' : ' pointé') +
+      (match.included ? ' inclus dans le débit différé' : match.actual == null ? ' prévu' : ' pointé') +
       '.'
     )
   if (/revenu|salaire|rentre/.test(s))
@@ -157,14 +157,14 @@ function answer(q: string, t: Summary) {
       .filter(Boolean)
       .join('\n')
   }
-  return 'Je peux expliquer le solde, les revenus, les dépenses à venir, Amex ou les économies possibles. Vous pouvez aussi saisir le nom d’une opération.'
+  return 'Je peux expliquer le solde, les revenus, les dépenses à venir, Débit différé ou les économies possibles. Vous pouvez aussi saisir le nom d’une opération.'
 }
 function chat() {
   const t = totals(state.data, state.month)
   modal(
     'Discuter avec MAP',
     `<small>${label(state.month)} · Réponses automatiques locales à partir du journal, sans connexion bancaire.</small>
- <div id="thread" role="log"></div><div class="prompts">${['Pourquoi ce solde ?', 'Reste à payer ?', 'Comment économiser ?', 'Mes projets', 'Amex'].map((q) => '<button class="soft" type="button">' + q + '</button>').join('')}</div>
+ <div id="thread" role="log"></div><div class="prompts">${['Pourquoi ce solde ?', 'Reste à payer ?', 'Comment économiser ?', 'Mes projets', 'Débit différé'].map((q) => '<button class="soft" type="button">' + q + '</button>').join('')}</div>
  <form id="ask" class="row"><input aria-label="Question" required placeholder="Posez votre question…" maxlength="300"><button class="primary">Envoyer</button></form>`,
   )
   const log = $('#thread'),

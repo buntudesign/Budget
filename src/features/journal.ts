@@ -31,7 +31,7 @@ function list(entries: Row[]) {
     entries
       .map(
         (e) =>
-          `<div class="point"><button class="line"  data-do="edit:${state.rows.indexOf(e)}"><span class="badge" style="${e.flex ? 'background:#fff0dc;color:#a45a1c' : ''}">${icon(pict(e), 20)}</span><span class="grow"><b>${esc(e.name)}</b><small>${esc(e.cat)}${e.parts?.length ? ' · ' + e.parts.length + ' subdivisions' : ''}${e.day ? ' · le ' + e.day : ''}${e.account ? ' · ' + esc(e.account) : ''}</small></span><span class="end"><b class="${e.kind === 'income' ? 'pos' : ''}">${e.kind === 'income' ? '+ ' : e.kind === 'expense' ? '− ' : ''}${money(e.value)}</b><small>${managedFood(state.data, state.month, e.id) ? 'Géré dans Courses' : e.included ? 'Dans Amex' : ['detail', 'transfer'].includes(e.kind) ? types[e.kind] : e.actual != null ? 'Réel ✓' : isCard(e) ? 'Composer' : 'Prévu'}</small></span></button>${!state.trial && !managedFood(state.data, state.month, e.id) && ['income', 'expense'].includes(e.kind) ? btn('tick:' + state.rows.indexOf(e), '', 'Check', e.actual == null ? 'tick' : 'tick paid', (e.actual == null ? 'Pointer ' : 'Annuler le pointage de ') + e.name + ' · ' + money(e.value)) : ''}</div>`,
+          `<div class="point"><button class="line"  data-do="edit:${state.rows.indexOf(e)}"><span class="badge" style="${e.flex ? 'background:#fff0dc;color:#a45a1c' : ''}">${icon(pict(e), 20)}</span><span class="grow"><b>${esc(e.name)}</b><small>${esc(e.cat)}${e.parts?.length ? ' · ' + e.parts.length + ' subdivisions' : ''}${e.day ? ' · le ' + e.day : ''}${e.account ? ' · ' + esc(e.account) : ''}</small></span><span class="end"><b class="${e.kind === 'income' ? 'pos' : ''}">${e.kind === 'income' ? '+ ' : e.kind === 'expense' ? '− ' : ''}${money(e.value)}</b><small>${managedFood(state.data, state.month, e.id) ? 'Géré dans Courses' : e.included ? 'Débit différé' : ['detail', 'transfer'].includes(e.kind) ? types[e.kind] : e.actual != null ? 'Réel ✓' : isCard(e) ? 'Composer' : 'Prévu'}</small></span></button>${!state.trial && !managedFood(state.data, state.month, e.id) && ['income', 'expense'].includes(e.kind) ? btn('tick:' + state.rows.indexOf(e), '', 'Check', e.actual == null ? 'tick' : 'tick paid', (e.actual == null ? 'Pointer ' : 'Annuler le pointage de ') + e.name + ' · ' + money(e.value)) : ''}</div>`,
       )
       .join('') || '<div class="empty">Aucune opération à afficher.</div>'
   )
@@ -196,12 +196,12 @@ function reportMonth(onlyCard: boolean) {
     before = totals(state.data, to),
     card = after.rows.find(isCard)
   modal(
-    onlyCard ? 'Reporter American Express' : 'Reporter le mois',
+    onlyCard ? 'Reporter le débit différé' : 'Reporter le mois',
     `<div class="full"><b>${label(state.month)} → ${label(to)}</b>
  <p>${summary.copied} lignes prévues · ${summary.replaced} montants ou libellés remplacés · ${summary.protected} lignes protégées.</p>
  ${
    onlyCard
-     ? `<h3>American Express · ${money(card!.plan)}</h3>${after.rows
+     ? `<h3>Carte à débit différé · ${money(card!.plan)}</h3>${after.rows
          .filter((x) => x.included)
          .map((e) => `<div class="pair"><span>${esc(e.name)}</span><b>${money(e.value)}</b></div>`)
          .join('')}`
