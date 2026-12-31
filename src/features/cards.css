@@ -1,0 +1,70 @@
+.choices {
+  max-height: 30dvh;
+  overflow: auto;
+  margin: 10px 0;
+}
+.choice:not([hidden]) {
+  display: grid;
+  grid-template-columns: 1fr 100px;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.choice input[type='checkbox'] {
+  flex-shrink: 0;
+}
+.choice small {
+  display: block;
+  font-weight: 400;
+}
+.choice span {
+  overflow-wrap: anywhere;
+}
+#findBill {
+  margin-top: 12px;
+  width: 100%;
+}
+.amexPanel {
+  min-width: 0;
+}
+.amexPanel .tip,
+.amexPanel .pair {
+  display: flex;
+  flex-wrap: wrap;
+}
+.amexPanel .pair {
+  width: 100%;
+  gap: 8px;
+}
+.amexPanel #sum {
+  color: var(--green);
+  font-size: 21px;
+}
+.amexPanel button:disabled {
+  opacity: 0.6;
+}
+.amexPanel .tip {
+  gap: 4px;
+}
+.amexPanel .tip small {
+  width: 100%;
+}
+.amexPanel p {
+  font-size: 14px;
+}
+dialog form:has(.amexPanel) > .actions {
+  position: sticky;
+  bottom: 0;
+  background: white;
+  box-shadow: 0 6px 0 6px white;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  margin-top: 8px;
+}
+
+@media (max-width: 780px) {
+  .choice:not([hidden]) {
+    grid-template-columns: minmax(0, 1fr) 80px;
+  }
+}

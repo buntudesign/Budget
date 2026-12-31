@@ -1,4 +1,4 @@
-# Clair • Budget du foyer
+# MAP by Buntu • Budget du foyer
 
 Application web installable, en français et en euros. L’ouverture exige une clé privée distincte du dépôt. Le fichier budget.enc contient uniquement des données chiffrées.
 
@@ -18,4 +18,16 @@ Servez ce dossier avec `python3 -m http.server 8080`, puis ouvrez http://localho
 
 La copie initiale et les modifications locales sont chiffrées par AES-GCM avec une clé aléatoire de 256 bits. Les modifications restent sur cet appareil et ne sont pas synchronisées. Utilisez uniquement un hébergement de confiance. Quiconque possède la clé peut lire la copie initiale, y compris les versions conservées par Git. Les sauvegardes JSON sont en clair. Gardez les exports privés et hors du dépôt. La suppression des données du site efface le budget. Le cache hors ligne contient uniquement les ressources statiques. Incrémentez la version du cache dans sw.js lors des mises à jour.
 
-Exécutez les tests avec `node tests.cjs`. Les montants sont calculés en centimes. Icônes Lucide sous licence jointe.
+## Architecture
+
+Le navigateur charge les modules JavaScript directement depuis `src/main.js`. Aucun paquet npm n’est nécessaire en production.
+
+- `src/domain` regroupe les calculs, la validation et les règles de lecture des documents. Cette couche ignore le navigateur et le stockage.
+- `src/core` gère les formats, l’état, le chiffrement et les transactions.
+- `src/ui` fournit les composants, la navigation et le registre des vues.
+- `src/features` rassemble les écrans et leurs styles par fonctionnalité.
+- `src/pwa` gère le geste de rafraîchissement et la mise à jour. Le service worker reste à la racine pour couvrir toute l’application.
+
+Avant publication, exécutez `node scripts/architecture-check.mjs`, puis `node tests.cjs` sous Node 24. Ces contrôles s’exécutent aussi dans GitHub Actions. Modifiez la fonctionnalité concernée directement. Lors de l’ajout ou du retrait d’un module, mettez à jour la liste des ressources dans `sw.js`, puis vérifiez les modes privé, vide et hors connexion.
+
+Les tests utilisent des données fictives. Les montants sont calculés en centimes. Icônes Lucide sous licence jointe.

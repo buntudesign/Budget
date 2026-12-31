@@ -1,0 +1,140 @@
+.food {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 13% 17% 20%;
+  gap: 5px;
+  align-items: center;
+  padding: 9px 0;
+  font-size: 13px;
+  border-bottom: 1px solid #e0eae7;
+  overflow-wrap: anywhere;
+}
+.food[hidden] {
+  display: none;
+}
+.food input {
+  width: 100%;
+  min-width: 0;
+  padding: 9px 3px;
+  text-align: center;
+  font-size: 15px;
+}
+.food output {
+  text-align: right;
+  font-weight: 600;
+}
+.food small {
+  display: block;
+  font-size: 11px;
+}
+#foodList {
+  max-height: 54dvh;
+  overflow: auto;
+  margin-bottom: 12px;
+}
+.food .foodLabel {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+}
+.food input.pickFood {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  accent-color: var(--green);
+  margin: 0;
+  padding: 0;
+}
+.food.notPlanned output {
+  font-weight: 400;
+  color: var(--muted);
+}
+.food > span {
+  min-width: 0;
+}
+dialog.shopping {
+  max-width: 100vw;
+  width: min(1100px, 98vw);
+  max-height: 96dvh;
+}
+#groceries {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.foodBudget,
+.shoppingList,
+.foodApply {
+  min-width: 0;
+}
+.shoppingList {
+  grid-column: 1;
+  grid-row: 1/3;
+}
+.shoppingList .fields {
+  margin: 12px 0;
+}
+.foodBudget,
+.foodApply {
+  grid-column: 2;
+  background: #f3f8f6;
+  padding: 14px;
+  border-radius: 14px;
+}
+#availableFood {
+  display: block;
+  font-size: 21px;
+  overflow-wrap: anywhere;
+}
+.fund {
+  border-bottom: 1px solid var(--line);
+  padding: 10px 0;
+}
+.fundNums {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+  margin: 10px 0;
+}
+.fundNums label {
+  min-width: 0;
+  font-size: 12px;
+}
+.fund .box input,
+.foodBudget .box input {
+  flex-shrink: 0;
+}
+
+@media (max-width: 780px) {
+  dialog.shopping {
+    width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    padding: 18px 12px;
+    border-radius: 0;
+  }
+  #groceries {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  #groceries > *,
+  .foodBudget .fields {
+    width: 100%;
+  }
+  .shopping #foodList {
+    max-height: 50dvh;
+  }
+  .shopping .food {
+    font-size: 12px;
+  }
+  .shopping .foodLabel {
+    font-size: 12px;
+  }
+  .foodBudget,
+  .foodApply {
+    padding: 10px;
+  }
+}

@@ -1,4 +1,4 @@
-name: Déployer Clair sur GitHub Pages
+name: Déployer MAP sur GitHub Pages
 
 on:
   push:
@@ -26,11 +26,12 @@ jobs:
       - name: Tester le journal et les prévisions
         run: |
           node --check sw.js
+          node scripts/architecture-check.mjs
           node tests.cjs
       - name: Préparer uniquement les fichiers publics et le budget chiffré
         run: |
           mkdir -p "$RUNNER_TEMP/clair"
-          cp index.html style.css app.js icons.js engine.js vault.js sw.js manifest.webmanifest icon-192.png icon-512.png LICENCE-icones.txt budget.enc "$RUNNER_TEMP/clair/"
+          cp -r src index.html sw.js manifest.webmanifest icon-192.png icon-512.png LICENCE-icones.txt budget.enc "$RUNNER_TEMP/clair/"
           node -e "const b=require('fs').readFileSync('budget.enc','utf8').trim(); if(b.length<40 || Buffer.from(b,'base64').toString('base64')!==b) throw Error('Format du budget incorrect')"
       - name: Héberger les lecteurs PDF et OCR avec MAP
         run: |
@@ -68,7 +69,7 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Publier Clair
+      - name: Publier MAP
         id: deployment
         uses: actions/deploy-pages@v4
 
