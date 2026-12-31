@@ -1,10 +1,10 @@
-# MAP by Buntu • Migration de test
+# MAP by Buntu • V16.0
 
-La branche migration/typescript-vite démarre avec un budget vide. Aucune opération, aucun projet, aucun article, aucune pièce jointe ni sauvegarde initiale. Les catégories et le mois courant permettent de commencer la saisie. La première ouverture crée la clé locale. Le premier enregistrement crée le budget chiffré.
+MAP démarre avec un budget vide. Aucune opération, aucun projet, aucun article, aucune pièce jointe ni sauvegarde initiale. Les catégories et le mois courant permettent de commencer la saisie. La première ouverture crée la clé locale. Le premier enregistrement crée le budget chiffré.
 
 ## Essayer sur ordinateur
 
-Télécharger MAP-Test-local dans les artefacts du contrôle GitHub Actions de cette branche. Décompresser et suivre LIRE-MOI.txt. Node.js 24 est nécessaire. Le serveur écoute uniquement sur 127.0.0.1 au port 8805. Aucune publication Pages.
+Télécharger MAP-Test-local dans les artefacts du contrôle GitHub Actions de la branche migration/typescript-vite. Décompresser et suivre LIRE-MOI.txt. Node.js 24 est nécessaire. Le serveur écoute uniquement sur 127.0.0.1 au port 8805. Seule la branche main publie le contenu compilé de dist sur GitHub Pages après les contrôles.
 
 ## Construire depuis les sources
 
@@ -29,8 +29,8 @@ Le téléchargement des lecteurs PDF et image reprend les paquets vérifiés par
 - src/pwa et sw.js gèrent le rafraîchissement et le cache.
 - Le contrôle automatique vérifie le typage strict, les dépendances, les tests et la compilation Vite.
 
-## Limites du test
+## Stockage local
 
 Pas de compte ni de synchronisation cloud. La clé non exportable reste dans IndexedDB sur le même profil que le budget. Quiconque accède à ce profil peut ouvrir MAP. Un effacement des données locales peut entraîner une perte définitive. Exporter le budget avant tout changement de navigateur. Les exports JSON sont en clair et excluent les documents. Le lien d’invitation local ne fonctionne pas sur un autre appareil.
 
-La branche de sauvegarde conserve le code de la version précédente et son historique. Elle ne contient pas les modifications enregistrées dans le navigateur du téléphone. La bascule en production reste à valider après les essais manuels.
+La branche de sauvegarde conserve le code de la version précédente et son historique. Elle ne contient pas les modifications enregistrées dans le navigateur du téléphone.

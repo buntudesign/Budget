@@ -1,7 +1,7 @@
-name: Vérifier MAP sans déployer
+name: Vérifier MAP et publier main
 on:
   push:
-    branches: [migration/typescript-vite]
+    branches: [main, migration/typescript-vite]
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,7 +19,13 @@ jobs:
       - run: npm test
       - run: bash scripts/readers.sh
       - run: npm run build
+      - run: node --check dist/sw.js
+      - uses: actions/upload-pages-artifact@v4
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: dist
       - uses: actions/upload-artifact@v4
+        if: github.ref != 'refs/heads/main'
         with:
           name: MAP-Test-local
           path: |
@@ -27,3 +33,20 @@ jobs:
             ouvrir.cjs
             LIRE-MOI.txt
           retention-days: 7
+  deploy:
+    needs: verify
+    if: github.ref == 'refs/heads/main'
+    concurrency:
+      group: budget-pages
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publier MAP
+        id: deployment
+        uses: actions/deploy-pages@v4

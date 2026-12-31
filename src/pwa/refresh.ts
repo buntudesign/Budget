@@ -62,7 +62,7 @@ async function refreshMap() {
         !confirm(
           temporaryChanges
             ? 'Mise à jour disponible. Recharger effacera cet essai temporaire. Continuer ?'
-            : 'Mise à jour disponible. Il faudra rouvrir ton budget avec ta clé. Continuer ?',
+            : 'Mise à jour disponible. Recharger MAP maintenant ?',
         )
       )
         return

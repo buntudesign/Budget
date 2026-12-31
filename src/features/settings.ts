@@ -39,7 +39,7 @@ function diagnostic() {
 function settings() {
   modal(
     'Mes données',
-    `${diagnostic()}<p>${state.blank ? 'Essai temporaire. Tout sera effacé en quittant ou en rechargeant cette page.' : 'Budget de test local. Toute personne ayant accès à ce profil peut l’ouvrir.'} Les changements restent sur cet appareil. Sauvegardez-le avant de changer d’appareil ou de supprimer les données du site.</p>
+    `${diagnostic()}<p>${state.blank ? 'Essai temporaire. Tout sera effacé en quittant ou en rechargeant cette page.' : 'Budget enregistré dans ce navigateur. Toute personne ayant accès à ce profil peut l’ouvrir.'} Les changements restent sur cet appareil. Sauvegardez-le avant de changer d’appareil ou de supprimer les données du site.</p>
  <div class="stack sp">${btn('docs', 'Importer des documents', 'FileText', 'soft')}${btn('import', 'Importer un budget JSON', 'Upload', 'primary')}${btn('export', 'Sauvegarder en JSON', 'Download', 'soft')}${btn('reset', 'Réinitialiser les opérations et projets', 'Plus', 'soft')}${state.undo ? btn('undo', 'Annuler le dernier changement', 'History', 'soft') : ''}</div>
  <input id="upload" hidden type="file" accept=".json,application/json">
  <p class="small">Les documents sont exclus de la sauvegarde. Le fichier de sauvegarde contient vos informations en clair. Conservez-le en lieu sûr. Aucune synchronisation bancaire.</p>
