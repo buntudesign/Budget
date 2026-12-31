@@ -1,33 +1,36 @@
-# MAP by Buntu • Budget du foyer
+# MAP by Buntu • Migration de test
 
-Application web installable, en français et en euros. L’ouverture exige une clé privée distincte du dépôt. Le fichier budget.enc contient uniquement des données chiffrées.
+La branche migration/typescript-vite démarre avec un budget vide. Aucune opération, aucun projet, aucun article, aucune pièce jointe ni sauvegarde initiale. Les catégories et le mois courant permettent de commencer la saisie. La première ouverture crée la clé locale. Le premier enregistrement crée le budget chiffré.
 
-## Démarrer
+## Essayer sur ordinateur
 
-Servez ce dossier avec `python3 -m http.server 8080`, puis ouvrez http://localhost:8080. Aucun outil de compilation requis. Pour une installation mobile, hébergez le dossier sur un site HTTPS de confiance, idéalement sur une origine dédiée. GitHub Pages peut servir la racine de la branche main. Sur iPhone, ouvrez le site dans Safari, choisissez Partager puis Sur l’écran d’accueil. Lancez l’application installée puis choisissez le fichier de clé ou collez son contenu. La clé est demandée à chaque réouverture.
+Télécharger MAP-Test-local dans les artefacts du contrôle GitHub Actions de cette branche. Décompresser et suivre LIRE-MOI.txt. Node.js 24 est nécessaire. Le serveur écoute uniquement sur 127.0.0.1 au port 8805. Aucune publication Pages.
 
-## Utilisation
+## Construire depuis les sources
 
-- Dans Mes données, créez un budget vide ou importez une sauvegarde JSON de Clair. L’import remplace le budget local. Sauvegardez avant tout changement d’appareil ou de navigateur.
-- Choisissez le mois dans la barre du haut. Dans Journal, ajoutez des revenus et dépenses ponctuels ou récurrents. Modifiez le tarif pour un mois ou pour la suite. Les changements programmés prennent le relais à leur date.
-- Renseignez le réel après paiement. Le montant réel remplace le prévu pour ce mois seul. Le solde mensuel est une différence de flux, sans solde initial. Si vous saisissez le prélèvement complet d’une carte différée, classez ses achats en Détail inclus pour éviter un double compte.
-- Prévisions affiche douze mois glissants. Historique conserve les modifications locales. L’annulation du dernier changement reste disponible pendant la session.
-- Dans Projets, indiquez le coût, le montant déjà épargné, l’échéance et la marge mensuelle à préserver. Actualisez vous-même l’épargne. Les simulations répartissent le besoin entre le mois choisi et chaque échéance, cumulent les excédents et suggèrent jusqu’à 25 % de baisse par catégorie ajustable encore impayée. Ce seuil est une hypothèse. Vérifiez que tous les revenus et charges figurent au journal.
+Avec Node.js 24, Bash, curl, tar et OpenSSL, exécuter dans le dossier du projet
 
-## Confidentialité et maintenance
+```sh
+npm ci --ignore-scripts --no-audit --no-fund
+npm test
+bash scripts/readers.sh
+npm run build
+node ouvrir.cjs
+```
 
-La copie initiale et les modifications locales sont chiffrées par AES-GCM avec une clé aléatoire de 256 bits. Les modifications restent sur cet appareil et ne sont pas synchronisées. Utilisez uniquement un hébergement de confiance. Quiconque possède la clé peut lire la copie initiale, y compris les versions conservées par Git. Les sauvegardes JSON sont en clair. Gardez les exports privés et hors du dépôt. La suppression des données du site efface le budget. Le cache hors ligne contient uniquement les ressources statiques. Incrémentez la version du cache dans sw.js lors des mises à jour.
+Le téléchargement des lecteurs PDF et image reprend les paquets vérifiés par empreinte de MAP. Ils sont servis localement. Les tests utilisent uniquement des objets synthétiques en mémoire dans Node. Aucun test ni jeu de données dans dist.
 
-## Architecture
+## Organisation
 
-Le navigateur charge les modules JavaScript directement depuis `src/main.js`. Aucun paquet npm n’est nécessaire en production.
+- src/main.ts relie les actions aux fonctionnalités.
+- src/domain définit les types du budget, les calculs et les contrôles des sauvegardes.
+- src/core gère les transactions, le stockage et les formats.
+- src/features regroupe les écrans par usage. src/ui contient les composants communs.
+- src/pwa et sw.js gèrent le rafraîchissement et le cache.
+- Le contrôle automatique vérifie le typage strict, les dépendances, les tests et la compilation Vite.
 
-- `src/domain` regroupe les calculs, la validation et les règles de lecture des documents. Cette couche ignore le navigateur et le stockage.
-- `src/core` gère les formats, l’état, le chiffrement et les transactions.
-- `src/ui` fournit les composants, la navigation et le registre des vues.
-- `src/features` rassemble les écrans et leurs styles par fonctionnalité.
-- `src/pwa` gère le geste de rafraîchissement et la mise à jour. Le service worker reste à la racine pour couvrir toute l’application.
+## Limites du test
 
-Avant publication, exécutez `node scripts/architecture-check.mjs`, puis `node tests.cjs` sous Node 24. Ces contrôles s’exécutent aussi dans GitHub Actions. Modifiez la fonctionnalité concernée directement. Lors de l’ajout ou du retrait d’un module, mettez à jour la liste des ressources dans `sw.js`, puis vérifiez les modes privé, vide et hors connexion.
+Pas de compte ni de synchronisation cloud. La clé non exportable reste dans IndexedDB sur le même profil que le budget. Quiconque accède à ce profil peut ouvrir MAP. Un effacement des données locales peut entraîner une perte définitive. Exporter le budget avant tout changement de navigateur. Les exports JSON sont en clair et excluent les documents. Le lien d’invitation local ne fonctionne pas sur un autre appareil.
 
-Les tests utilisent des données fictives. Les montants sont calculés en centimes. Icônes Lucide sous licence jointe.
+La branche de sauvegarde conserve le code de la version précédente et son historique. Elle ne contient pas les modifications enregistrées dans le navigateur du téléphone. La bascule en production reste à valider après les essais manuels.

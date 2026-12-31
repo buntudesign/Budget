@@ -1,0 +1,10 @@
+MAP • Test local sur ordinateur
+
+Décompresse entièrement le dossier. Avec Node.js 24 installé, ouvre un terminal dans le dossier contenant ouvrir.cjs et exécute
+
+node ouvrir.cjs
+
+Ouvre http://127.0.0.1:8805/ dans ton navigateur habituel. Garde le terminal ouvert. Pour finir, ferme la page puis utilise Ctrl+C dans le terminal.
+Pour retrouver tes saisies, garde la même adresse et le même profil de navigateur, hors navigation privée. Les données restent sur cet ordinateur. Aucun compte, aucune synchronisation. Ne supprime pas les données du site. Dans Mes données, sauvegarde régulièrement ton budget. Le JSON exporté est lisible en clair et exclut les documents.
+
+Au premier lancement, vérifie dans Mes données que le budget est vide. Essaie une première saisie manuelle, recharge la page et vérifie le montant et le statut. Le mode simulation est distinct du budget courant.

@@ -10,27 +10,36 @@ function querySelector(q) {
 global.document = { querySelector, addEventListener() {} }
 global.window = { scrollTo() {}, addEventListener() {}, location: { search: '?vide' } }
 global.localStorage = { getItem() {}, setItem() {} }
-const { go, setRenderer } = require('./src/ui/navigation.js')
-const { drawPage, menu, routes } = require('./src/ui/shell.js')
-const { addPaper, persist, protect, recover, temporary } = require('./src/core/storage.js')
-const { fresh, state } = require('./src/core/state.js')
-const { $ } = require('./src/ui/components.js')
-const { allocationByCategory, cashGroups, sectionName } = require('./src/domain/categories.js')
-const { monthLine } = require('./src/core/transactions.js')
-const { edit } = require('./src/features/journal.js')
-const { goalEdit } = require('./src/features/projects.js')
-const { settings } = require('./src/features/settings.js')
-const { carry, isCard, items, oneMonth, rawItems, revise, shift, totals } = require('./src/domain/budget.js')
-const { project } = require('./src/domain/projects.js')
-const { validate } = require('./src/domain/validation.js')
-const { papers } = require('./src/features/documents.js')
-const { detectType, kinds, operations, readDate, readReceipt } = require('./src/domain/documents.js')
-const { answer, diagnosis } = require('./src/features/insights.js')
-const { makeCopy, randomCode, readMap, snapshot, viewCopy } = require('./src/features/sharing.js')
-const { parseTicket, products, ticketSum } = require('./src/domain/receipts.js')
-const { checkVersion, waitForVersion } = require('./src/pwa/refresh.js')
-const { amortize, loanLeft } = require('./src/domain/loans.js')
-const { applyTrial, scenarioBase, scenarioYear } = require('./src/domain/scenarios.js')
+const { go, setRenderer } = require('./.test/src/ui/navigation.js')
+const { drawPage, menu, routes } = require('./.test/src/ui/shell.js')
+const { addPaper, persist, protect, recover, temporary } = require('./.test/src/core/storage.js')
+const { fresh, state } = require('./.test/src/core/state.js')
+const { $ } = require('./.test/src/ui/components.js')
+const { allocationByCategory, cashGroups, sectionName } = require('./.test/src/domain/categories.js')
+const { monthLine } = require('./.test/src/core/transactions.js')
+const { edit } = require('./.test/src/features/journal.js')
+const { goalEdit } = require('./.test/src/features/projects.js')
+const { settings } = require('./.test/src/features/settings.js')
+const {
+  carry,
+  isCard,
+  items,
+  oneMonth,
+  rawItems,
+  revise,
+  shift,
+  totals,
+} = require('./.test/src/domain/budget.js')
+const { project } = require('./.test/src/domain/projects.js')
+const { validate } = require('./.test/src/domain/validation.js')
+const { papers } = require('./.test/src/features/documents.js')
+const { detectType, kinds, operations, readDate, readReceipt } = require('./.test/src/domain/documents.js')
+const { answer, diagnosis } = require('./.test/src/features/insights.js')
+const { makeCopy, randomCode, readMap, snapshot, viewCopy } = require('./.test/src/features/sharing.js')
+const { parseTicket, products, ticketSum } = require('./.test/src/domain/receipts.js')
+const { checkVersion, waitForVersion } = require('./.test/src/pwa/refresh.js')
+const { amortize, loanLeft } = require('./.test/src/domain/loans.js')
+const { applyTrial, scenarioBase, scenarioYear } = require('./.test/src/domain/scenarios.js')
 
 setRenderer(drawPage)
 beforeEach(() => {
@@ -424,9 +433,9 @@ test('tableaux, ventilation Amex, scénarios, protection du réel et des révisi
   assert.equal(scenarioYear(next, month)[0].free, 88100)
 })
 test('Les deux vues utilisent les mêmes catégories et la même enveloppe', () => {
-  const { defaults, sections, sectionName } = require('./src/domain/categories.js')
-  const { grocerySpent } = require('./src/domain/receipts.js')
-  const { mealCard } = require('./src/domain/budget.js')
+  const { defaults, sections, sectionName } = require('./.test/src/domain/categories.js')
+  const { grocerySpent } = require('./.test/src/domain/receipts.js')
+  const { mealCard } = require('./.test/src/domain/budget.js')
   assert.equal(defaults.length, new Set(defaults).size)
   assert.equal(sections.length, 12)
   const receipts = [
@@ -446,8 +455,8 @@ test('Les deux vues utilisent les mêmes catégories et la même enveloppe', () 
   }
 })
 test('Relecture chiffrée, ticket déjà géré et conflit entre deux fenêtres', async () => {
-  const { loadBudget } = require('./src/core/storage.js')
-  const { key } = require('./src/core/state.js')
+  const { loadBudget } = require('./.test/src/core/storage.js')
+  const { key } = require('./.test/src/core/state.js')
   const store = new Map()
   const previousStorage = global.localStorage
   global.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) }
@@ -482,34 +491,40 @@ test('Relecture chiffrée, ticket déjà géré et conflit entre deux fenêtres'
   }
 })
 
-test('Le diagnostic distingue la copie initiale et le budget local sans aucune écriture', async () => {
-  const { budgetSource, loadBudget, seal } = require('./src/core/storage.js')
+test('Une première ouverture crée un budget réellement vide, sans réseau ni écriture', async () => {
+  const { loadBudget, budgetSource } = require('./.test/src/core/storage.js')
   const original = { localStorage: global.localStorage, fetch: global.fetch }
-  const k = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt'])
-  const initial = fresh()
-  const changed = { ...initial, log: [{ date: new Date().toISOString(), text: 'Modification test' }] }
-  const seed = await seal(k, initial)
-  const saved = await seal(k, changed)
-  let current = null, writes = 0, requests = 0
-  global.localStorage = { getItem: () => current, setItem: () => writes++ }
-  global.fetch = async () => {
-    requests++
-    return { ok: true, text: async () => seed }
+  const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['decrypt', 'encrypt'])
+  let value = null
+  global.localStorage = {
+    getItem: (k) => {
+      assert.equal(k, 'map-migration-private-v1')
+      return value
+    },
+    setItem: () => assert.fail('écriture imprévue'),
   }
+  global.fetch = () => assert.fail('requête imprévue')
   try {
-    assert.deepEqual((await loadBudget(k)).db, initial)
-    assert.equal(budgetSource(), 'initial')
-    current = saved
-    assert.equal(budgetSource(), 'changed')
-    assert.deepEqual((await loadBudget(k)).db, changed)
-    assert.equal(budgetSource(), 'local')
-    current = 'illisible'
-    await assert.rejects(loadBudget(k))
-    assert.equal(requests, 1)
-    assert.equal(writes, 0)
-    state.blank = true
-    assert.equal(budgetSource(), 'temporary')
+    const { db } = await loadBudget(key)
+    assert.deepEqual(db, fresh())
+    assert.equal(budgetSource(), 'empty')
+    assert.equal(totals(db, db.month).balance, 0)
+    assert.equal(db.entries.length + db.goals.length + db.log.length, 0)
+    value = 'invalide'
+    await assert.rejects(loadBudget(key))
+    assert.equal(value, 'invalide')
   } finally {
     Object.assign(global, original)
   }
+})
+test('Refuser les tickets sans quantité et les paniers incomplets', () => {
+  const db = fresh()
+  const row = ['Article', 1, 10, 0]
+  db.receipts = [{ store: 'Test', ref: 'ref', date: db.month + '-01', rows: [row] }]
+  validate(db)
+  row[1] = 0
+  assert.throws(() => validate(db))
+  db.receipts = []
+  db.baskets = { [db.month]: { items: [] } }
+  assert.throws(() => validate(db))
 })

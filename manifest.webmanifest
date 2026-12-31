@@ -1,6 +1,6 @@
 {
-  "name": "MAP by Buntu • Budget du foyer",
-  "short_name": "MAP",
+  "name": "MAP by Buntu • Test de saisie",
+  "short_name": "MAP Test",
   "lang": "fr",
   "start_url": "./",
   "scope": "./",

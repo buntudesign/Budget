@@ -1,0 +1,20 @@
+{
+  "name": "map-budget",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "typecheck": "tsc --noEmit",
+    "architecture:check": "node scripts/architecture-check.mjs",
+    "test": "tsc --noEmit false --outDir .test/src && node tests.cjs",
+    "build": "npm run architecture:check && npm run typecheck && vite build && node scripts/package.mjs",
+    "preview": "vite preview --host 127.0.0.1"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "vite": "8.4.6"
+  }
+}

@@ -1,0 +1,150 @@
+import type { Budget } from './model.js'
+import { monthOK } from './budget.js'
+import { amortize } from './loans.js'
+
+function validate(d: Budget): Budget {
+  if (!d || typeof d !== 'object') throw Error('Budget invalide')
+  if (d.scenarios !== undefined) {
+    if (!Array.isArray(d.scenarios)) throw Error('Liste de scénarios invalide')
+    for (const s of d.scenarios) {
+      if (
+        !s.copy ||
+        s.copy.scenarios !== undefined ||
+        typeof s.title !== 'string' ||
+        typeof s.id !== 'string' ||
+        typeof s.origin !== 'string'
+      )
+        throw Error('Scénario invalide')
+      validate(s.copy)
+    }
+  }
+  const money = (v: number) => Number.isSafeInteger(v) && v >= 0 && v <= 1e11
+  const name = (v: unknown) => typeof v === 'string' && v.trim().length && v.length <= 200
+  if (
+    d.version !== 1 ||
+    !monthOK(d.month) ||
+    !money(d.reserve) ||
+    !Array.isArray(d.entries) ||
+    !Array.isArray(d.goals) ||
+    !Array.isArray(d.log) ||
+    d.entries.length > 20000
+  )
+    throw Error('Format non reconnu')
+  if (d.receipts !== undefined && !Array.isArray(d.receipts)) throw Error('Tickets invalides')
+  for (const t of d.receipts ?? []) {
+    if (
+      !name(t.store) ||
+      !name(t.ref) ||
+      !name(t.date) ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(t.date) ||
+      !monthOK(t.date.slice(0, 7)) ||
+      !Array.isArray(t.rows) ||
+      !t.rows.length
+    )
+      throw Error('Ticket invalide')
+    for (const row of t.rows) {
+      if (!Array.isArray(row) || row.length !== 4) throw Error('Article invalide')
+      const [label, q, p, discount] = row
+      if (
+        !name(label) ||
+        !Number.isSafeInteger(q) ||
+        q < 1 ||
+        q > 9999 ||
+        !money(p) ||
+        !money(discount) ||
+        discount > q * p
+      )
+        throw Error('Quantité ou prix invalide')
+    }
+  }
+  for (const [month, b] of Object.entries(d.baskets ?? {})) {
+    if (
+      !monthOK(month) ||
+      !name(b.id) ||
+      ![b.limit, b.spent, b.third].every(money) ||
+      !Array.isArray(b.items) ||
+      !Array.isArray(b.funding) ||
+      !Array.isArray(b.excluded) ||
+      !b.excluded.every(name)
+    )
+      throw Error('Panier invalide')
+    for (const a of b.items)
+      if (!name(a.name) || !money(a.p) || !money(a.q) || a.q > 9999 || typeof a.selected !== 'boolean')
+        throw Error('Article du panier invalide')
+    for (const f of b.funding)
+      if (
+        !name(f.source) ||
+        !name(f.method) ||
+        typeof f.external !== 'boolean' ||
+        ![f.planned, f.collected, f.paid].every(money)
+      )
+        throw Error('Financement invalide')
+  }
+  for (const e of d.entries) {
+    if (
+      !name(e.id) ||
+      !name(e.name) ||
+      !name(e.cat) ||
+      !['income', 'expense', 'detail', 'transfer'].includes(e.kind) ||
+      !money(e.plan) ||
+      (e.actual != null && !money(e.actual)) ||
+      !monthOK(e.start) ||
+      (e.end && (!monthOK(e.end) || e.end < e.start)) ||
+      ![1, 2, 3, 6, 12].includes(e.step ?? 0) ||
+      (e.actual != null && e.end !== e.start) ||
+      (e.day != null && (!Number.isInteger(e.day) || e.day < 0 || e.day > 31))
+    )
+      throw Error('Opération invalide')
+  }
+  for (const date of [d.reserveStart, d.reserveEnd])
+    if (date && !monthOK(date)) throw Error('Période de réserve invalide')
+  if (d.reserveStart && d.reserveEnd && d.reserveStart > d.reserveEnd)
+    throw Error('Période de réserve inversée')
+  for (const e of d.entries)
+    if (e.parts && (!Array.isArray(e.parts) || e.parts.some((p) => !name(p.name) || !money(p.amount))))
+      throw Error('Subdivision invalide')
+  for (const loan of d.loans || []) {
+    if (
+      !name(loan.id) ||
+      !name(loan.name) ||
+      !money(loan.capital) ||
+      !loan.capital ||
+      !monthOK(loan.start) ||
+      !Number.isInteger(loan.term) ||
+      loan.term < 1 ||
+      loan.term > 600 ||
+      !Number.isFinite(loan.rate) ||
+      loan.rate < 0 ||
+      loan.rate > 100
+    )
+      throw Error('Emprunt invalide')
+    if (
+      loan.custom != null &&
+      (!Array.isArray(loan.custom) ||
+        loan.custom.length !== loan.term ||
+        loan.custom.some((r) => !money(r.capital) || !money(r.interest)))
+    )
+      throw Error('Échéancier invalide')
+    amortize(loan)
+  }
+  for (const g of d.goals)
+    if (
+      (g.start && (!monthOK(g.start) || g.start > g.due)) ||
+      !name(g.name) ||
+      !name(g.id) ||
+      !monthOK(g.due) ||
+      !money(g.cost) ||
+      !money(g.saved) ||
+      !g.cost
+    )
+      throw Error('Projet invalide')
+  for (const h of d.log) if (!name(h.text) || !name(h.date)) throw Error('Historique invalide')
+  for (const [month, c] of Object.entries(d.cards || {}))
+    if (!monthOK(month) || !name(c.id) || !Array.isArray(c.ids) || !c.ids.every(name))
+      throw Error('Carte invalide')
+  for (const [month, v] of Object.entries(d.openings || {}))
+    if (!monthOK(month) || !money(Math.abs(v)) || typeof v !== 'number') throw Error('Solde invalide')
+  return d
+}
+
+export { validate }

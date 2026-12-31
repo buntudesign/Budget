@@ -1,0 +1,112 @@
+import type { Row, Summary } from '../domain/model.js'
+import { allocationByCategory, cashGroups, sectionIcon, sectionName, sections } from '../domain/categories.js'
+import { state } from '../core/state.js'
+import { $, btn, esc, icon, kpis } from '../ui/components.js'
+import { money } from '../core/format.js'
+import { edit, list } from './journal.js'
+import { grocerySpent } from '../domain/receipts.js'
+import { monthTickets } from './groceries.js'
+import { loanLeft } from '../domain/loans.js'
+import { scenarioYear } from '../domain/scenarios.js'
+import { isMealCard, items } from '../domain/budget.js'
+import { reserveAt } from '../domain/projects.js'
+
+function budgetTable(t: Summary) {
+  const groups = cashGroups(t.rows)
+  const row = (g: ReturnType<typeof cashGroups>[number]) =>
+    `<button class="budgetRow ${state.expert ? 'detailed' : ''}" data-do="section:${g.id}"><span>${icon(sectionIcon(g.id))}<span>${sectionName(g.id)}<small>${g.count} opération${g.count > 1 ? 's' : ''}${g.members.some((x) => x.included) ? ' · hors achats Amex' : ''}</small></span></span>${state.expert ? `<span>${money(g.plan)}</span><span>${money(g.actual)}</span>` : ''}<strong>${money(g.value)}</strong>${icon('ChevronRight', 15)}</button>`
+  return `<section class="card">${kpis([
+    ['Revenus', t.income],
+    ['Sorties', t.expense],
+    ['Reste', t.balance],
+  ])}
+ <div class="pair journalTools"><p class="small">Le réel remplace le prévu dès le pointage. Le débit Amex est compté une seule fois.</p>${btn('carry', 'Reporter le mois', 'ArrowRight', 'soft')}</div>
+ <div class="budgetRow headings ${state.expert ? 'detailed' : ''}"><span>Tableau</span>${state.expert ? '<span>Prévu</span><span>Réel</span>' : ''}<span>Retenu</span><span></span></div>
+ ${groups.slice(0, 13).map(row).join('')}${groups[13]!.members.length ? row(groups[13]!) : ''}
+ <div class="pair sp">${btn('page:1', 'Voir le journal', 'ListChecks', 'soft')}${btn('section:12', 'Cartes et paiements', 'CreditCard', 'link')}</div></section>`
+}
+function specialist(t: Summary) {
+  const group = cashGroups(t.rows)[state.section]!,
+    id = state.section
+  const specific: Record<number, string> = {
+    0: btn('lunch', 'Cartes déjeuner', 'CreditCard', 'soft'),
+    2:
+      btn('basket', 'Préparer mes courses', 'ShoppingCart', 'primary') +
+      btn('tickets', 'Tickets', 'ReceiptText', 'soft'),
+    3:
+      btn('loans', 'Échéanciers et emprunts', 'Wallet', 'primary') +
+      btn('allocate', 'Rembourser', '', 'soft'),
+    11:
+      btn('allocate', 'Affecter le reste', 'PiggyBank', 'primary') +
+      btn('page:3', 'Projets et réserve', 'Target', 'soft'),
+    12: btn('amex', 'Composer Amex', 'CreditCard', 'primary') + btn('lunch', 'Cartes déjeuner', '', 'soft'),
+  }
+  const all = group.members
+  const paid = all.filter((x) => x.included),
+    independent = all.filter((x) => !x.included && x.kind !== 'detail'),
+    details = all.filter((x) => !x.included && x.kind === 'detail')
+  const cardLines = t.rows.filter((x) => x.included)
+  const explain = `<p class="small">${state.trial ? 'Les changements restent dans cette simulation.' : 'Les montants enregistrés alimentent directement le budget.'}${id === 12 ? ' Le journal ne déduit que le prélèvement.' : ''}</p>`
+  const lineTable = (entries: Row[]) =>
+    `<div class="table linked"><table><thead><tr><th>Opération</th><th>Prévu</th><th>Réel</th><th>Retenu</th></tr></thead><tbody>${entries.map((e) => `<tr><td>${btn('edit:' + state.rows.indexOf(e), esc(e.name), '', 'link')}<small>${esc(e.cat)}${e.day ? ' · le ' + e.day : ''}${e.account ? ' · ' + esc(e.account) : ''}</small>${e.parts?.length ? `<details><summary>${e.parts.length} subdivisions</summary>${e.parts.map((x) => `<small>${esc(x.name)} · ${money(x.amount)}</small>`).join('')}</details>` : ''}</td><td>${money(e.plan)}</td><td>${e.actual == null ? '—' : money(e.actual)}</td><td><b>${money(e.value)}</b></td></tr>`).join('')}</tbody></table></div>`
+  const display = (entries: Row[]) => (state.expert ? lineTable(entries) : list(entries))
+  let extra = ''
+  if (id === 2) {
+    const b = state.data.baskets?.[state.month],
+      spent = grocerySpent(monthTickets(), b)
+    extra = `<p>Enveloppe · ${money(b?.limit ?? group.plan)} &nbsp; · &nbsp; Encore disponible <b>${money((b?.limit ?? group.plan) - spent)}</b></p>`
+  }
+  if (id === 3)
+    extra = `<p>Capital restant suivi · <b>${money((state.data.loans || []).reduce((s, l) => s + loanLeft(state.data, l, state.month), 0))}</b></p>`
+  if (id === 8)
+    extra = `<p>Sur 12 mois, achats Amex inclus · <b>${money(scenarioYear(state.data, state.month).reduce((s, x) => s + allocationByCategory(items(state.data, x.date))[8]!, 0))}</b></p>`
+  if (id === 11)
+    extra = `<p>Réserve du mois · ${money(reserveAt(state.data, state.month))} &nbsp; · &nbsp; Épargne déclarée sur les projets · ${money(state.data.goals.reduce((s, g) => s + g.saved, 0))}</p>`
+  if (id === 12)
+    extra = t.rows
+      .filter(isMealCard)
+      .map(
+        (e) =>
+          `<p>${esc(e.name)} · ${money(e.value)} ${(e.parts || []).map((x) => `<small>${esc(x.name)} · ${money(x.amount)}</small>`).join(' ')}</p>`,
+      )
+      .join('')
+  return `<section class="card spaces"><div class="pair">${btn('page:5', '← Mon budget', '', 'link')}${btn('page:1', 'Journal', 'ListChecks', 'link')}</div>
+ ${kpis([
+   ['Prévu', group.plan],
+   ['Réel', group.actual],
+   ['Retenu', group.value],
+ ])}${explain}
+ <div class="toolSet">${specific[id] || ''}${id !== 12 ? btn('sectionAdd', 'Ajouter une ligne', 'Plus', specific[id] ? 'soft' : 'primary') : ''}${id === 8 ? btn('amex', 'Rattacher à Amex', 'CreditCard', 'soft') : ''}</div>${extra}
+ ${independent.length ? display(independent) : '<p class="small">Aucune opération directe ce mois-ci.</p>'}
+ ${paid.length ? `<h3>Inclus dans Amex · ${money(paid.reduce((s, x) => s + x.value, 0))}</h3>${display(paid)}` : ''}
+ ${id === 12 && cardLines.length ? `<h3>Détail du prélèvement</h3>${display(cardLines)}` : ''}
+ ${details.length ? `<details><summary>Détails hors total (${details.length})</summary>${display(details)}</details>` : ''}
+ </section>`
+}
+function addToSection() {
+  edit()
+  const f = $('form').elements
+  f.cat.value = sections[state.section]?.[2] || 'Virement interne'
+  f.kind.value = state.section === 0 ? 'income' : state.section === 13 ? 'transfer' : 'expense'
+  if ([2, 4, 9, 11].includes(state.section)) {
+    f.scope.value = 'one'
+    f.scope.dispatchEvent(new Event('change'))
+  }
+}
+function analysisView(t: Summary) {
+  const sums = allocationByCategory(t.rows),
+    ranked = sums
+      .map((v, i) => ({ i, v }))
+      .filter((x) => x.v)
+      .sort((a, b) => b.v - a.v)
+  return `<section class="card spaces"><h2>Où va l’argent ?</h2>${kpis([
+    ['Sorties', t.expense],
+    ['Déjà réglé', t.rows.filter((e) => e.kind === 'expense').reduce((s, e) => s + (e.actual ?? 0), 0)],
+    ['Après réserve', t.balance - reserveAt(state.data, state.month)],
+  ])}
+ <p class="small">Chaque achat Amex est classé selon sa nature. Le solde non ventilé ou l’écart avec le débit réel reste sur Amex.</p>
+ ${ranked.map(({ v, i }) => `<button class="analysisLine" data-do="section:${i}"><span>${i === 12 ? 'Amex · à répartir ou écart' : sectionName(i)}</span><b>${money(v)}</b><span class="track"><span style="width:${Math.min(100, Math.max(0, (100 * v) / Math.max(1, t.expense)))}%"></span></span></button>`).join('') || '<p>Aucune dépense enregistrée ce mois-ci.</p>'}
+ ${btn('page:2', 'Prévisions sur 12 mois', 'ChartColumn', 'soft')}</section>`
+}
+
+export { addToSection, analysisView, budgetTable, specialist }
