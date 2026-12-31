@@ -1,12 +1,14 @@
+import { setup } from './settings.js'
 import type { Row, Summary } from '../domain/model.js'
 import { state } from '../core/state.js'
 import { $, btn, dialog, field, icon, modal } from '../ui/components.js'
 import { cents, label, money, plain } from '../core/format.js'
 import { change } from '../ui/changes.js'
 import { project, reserveAt } from '../domain/projects.js'
-import { isCard, totals } from '../domain/budget.js'
+import { accountSummary, isMealCard, isCard, totals } from '../domain/budget.js'
 
 function opening() {
+  if (state.data.accounts?.length) return setup(0, true)
   const v = state.data.openings?.[state.month]
   modal(
     'Solde de début de mois',
@@ -27,25 +29,36 @@ function opening() {
   )
 }
 function diagnosis(t: Summary) {
-  const base = state.data.openings?.[state.month],
-    real = base == null ? null : base + t.paid,
-    end = base == null ? null : base + t.balance
+  const { accounts, pending } = accountSummary(state.data, state.month, t.rows)
+  const tracked = accounts.length > 0
+  const base = tracked
+    ? accounts.every((a) => a.opening != null)
+      ? accounts.reduce((v, a) => v + a.opening!, 0)
+      : undefined
+    : state.data.openings?.[state.month]
+  const real = base == null ? null : base + (tracked ? accounts.reduce((v, a) => v + a.paid, 0) : t.paid)
+  const end = base == null ? null : base + (tracked ? accounts.reduce((v, a) => v + a.net, 0) : t.balance)
   const bills = t.rows.filter((e) => e.kind === 'expense' && e.actual == null)
   const over = t.rows.filter((e) => e.kind === 'expense' && e.actual != null && e.actual > e.plan)
   const due = bills.reduce((a, e) => a + e.value, 0)
   const alerts = []
+  if (tracked && pending.length)
+    alerts.push('Soldes partiels · ' + pending.length + ' opération(s) à affecter dans Mon budget.')
+  if (accounts.length > 1 && accounts.some((a) => a.opening != null && a.opening + a.net < 0))
+    alerts.push('Au moins un compte risque de finir le mois à découvert. Consultez Mes comptes.')
   if (real != null && real < 0) alerts.push('Solde pointé négatif de ' + money(-real))
   if (end != null && end < 0) alerts.push('Découvert prévu en fin de mois de ' + money(-end))
   else if (t.balance < 0) alerts.push('Dépenses supérieures aux revenus de ' + money(-t.balance))
   if (over.length)
     alerts.push('Dépassements du prévu · ' + money(over.reduce((a, e) => a + e.value - e.plan, 0)))
-  if (base != null) {
+  if (base != null && (!tracked || !pending.length)) {
     let balance = base,
       low = base,
       day = 0
     for (let n = 1; n <= 31; n++) {
       for (const e of t.rows)
-        if (e.day === n) balance += e.kind === 'income' ? e.value : e.kind === 'expense' ? -e.value : 0
+        if (e.day === n && (!tracked || !isMealCard(e)))
+          balance += e.kind === 'income' ? e.value : e.kind === 'expense' ? -e.value : 0
       if (balance < low) {
         low = balance
         day = n

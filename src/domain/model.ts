@@ -80,6 +80,9 @@ export interface Budget extends Ledger {
   receipts?: Receipt[]
   savings?: Record<string, number>
   openings?: Record<string, number>
+  accounts?: { name: string; openings: Record<string, number> }[]
+  hidden?: number[]
+  starters?: string[]
 }
 export interface Paper {
   name: string

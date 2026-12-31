@@ -799,3 +799,72 @@ test('Épargne disponible · dernier solde daté, zéro, historique et absence d
   for (const bad of [{ '2031-02-29': 50 }, { '2032-02-02': -1 }, { '2032-02-02': 0.5 }, []])
     assert.throws(() => validate({ ...db, savings: bad }))
 })
+test('Personnalisation sans écriture comptable et regroupement des télécoms', () => {
+  const db = fresh()
+  const rows = ['Télécoms', 'Télécommunications', 'Abonnements', 'Carburant et voiture'].map((cat, i) => ({
+    name: cat,
+    id: String(i),
+    kind: 'expense',
+    cat,
+    start: db.month,
+    step: 1,
+    plan: 100,
+    actual: null,
+  }))
+  db.entries = rows
+  const before = totals(db, db.month)
+  db.hidden = [7, 8]
+  db.starters = ['Internet']
+  validate(db)
+  assert.deepEqual(totals(db, db.month), before)
+  const groups = cashGroups(before.rows)
+  assert.equal(groups[8].value, 300)
+  assert.equal(groups[7].value, 100)
+  assert.throws(() => validate({ ...db, hidden: [-1] }))
+})
+test('Comptes distincts, soldes négatifs, virement interne, opérations non affectées', () => {
+  const { accountSummary } = require('./.test/src/domain/budget.js')
+  const db = fresh(),
+    m = db.month
+  db.accounts = [
+    { name: 'A', openings: { [m]: 10000 } },
+    { name: 'B', openings: { [m]: -500 } },
+  ]
+  const base = {
+    start: m,
+    step: 1,
+    end: m,
+    cat: 'Transports',
+    name: 'Test',
+    kind: 'expense',
+    account: 'A',
+    plan: 500,
+    actual: null,
+  }
+  db.entries = [
+    { ...base, id: 'a' },
+    { ...base, id: 'b', kind: 'transfer', destination: 'B', actual: 700 },
+    { ...base, id: 'c', account: '' },
+    { ...base, id: 'd', kind: 'detail' },
+    { ...base, id: 'e', kind: 'income', meal: true },
+    { ...base, id: 'f', account: 'B', actual: 0 },
+  ]
+  validate(db)
+  const t = totals(db, m)
+  const { accounts, pending } = accountSummary(db, m, t.rows)
+  assert.deepEqual(
+    accounts.map((a) => [a.opening + a.paid, a.opening + a.net]),
+    [
+      [9300, 8800],
+      [200, 200],
+    ],
+  )
+  assert.deepEqual(
+    pending.map((r) => r.id),
+    ['c'],
+  )
+  assert.equal(t.balance, -500)
+  assert.equal(accountSummary(db, '2034-01', []).accounts[0].opening, undefined)
+  assert.throws(() => validate({ ...db, accounts: [db.accounts[0], { name: 'a', openings: {} }] }))
+  assert.throws(() => validate({ ...db, accounts: [{ name: 'A', openings: { bad: 12 } }] }))
+})

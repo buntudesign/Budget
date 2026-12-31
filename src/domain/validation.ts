@@ -31,6 +31,33 @@ function validate(d: Budget): Budget {
     d.entries.length > 20000
   )
     throw Error('Format non reconnu')
+  if (
+    d.hidden !== undefined &&
+    (!Array.isArray(d.hidden) || d.hidden.some((i) => !Number.isInteger(i) || i < 0 || i > 12))
+  )
+    throw Error('Postes invalides')
+  if (d.starters !== undefined && (!Array.isArray(d.starters) || d.starters.some((s) => !name(s))))
+    throw Error('Libellés invalides')
+  if (d.accounts !== undefined) {
+    if (!Array.isArray(d.accounts)) throw Error('Comptes invalides')
+    const seen = new Set<string>()
+    for (const a of d.accounts) {
+      if (
+        !name(a.name) ||
+        a.name.length > 65 ||
+        a.name !== a.name.trim() ||
+        seen.has(a.name.toLowerCase()) ||
+        !a.openings ||
+        typeof a.openings !== 'object' ||
+        Array.isArray(a.openings)
+      )
+        throw Error('Choisissez un nom différent pour chaque compte.')
+      seen.add(a.name.toLowerCase())
+      for (const [m, v] of Object.entries(a.openings))
+        if (!monthOK(m) || typeof v !== 'number' || !money(Math.abs(v)))
+          throw Error('Solde du compte invalide')
+    }
+  }
   if (d.receipts !== undefined && !Array.isArray(d.receipts)) throw Error('Tickets invalides')
   for (const t of d.receipts ?? []) {
     if (
@@ -111,6 +138,7 @@ function validate(d: Budget): Budget {
   }
   for (const e of d.entries) {
     if (
+      (e.destination !== undefined && (!name(e.destination) || e.destination === e.account)) ||
       !name(e.id) ||
       (e.cardMonthly !== undefined && typeof e.cardMonthly !== 'boolean') ||
       (e.purchaseDate !== undefined &&

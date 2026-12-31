@@ -1,5 +1,8 @@
 import type { Budget } from '../domain/model.js'
-import { label } from '../core/format.js'
+import { questions, suggestions, sectionName } from '../domain/categories.js'
+import { change } from '../ui/changes.js'
+import { field } from '../ui/components.js'
+import { cents, label } from '../core/format.js'
 import { $, btn, dialog, esc, modal } from '../ui/components.js'
 import { state } from '../core/state.js'
 import { validate } from '../domain/validation.js'
@@ -93,3 +96,95 @@ async function startBudget() {
   }
 }
 export { startBudget, settings, replaceData }
+
+const posts = Array.from({ length: 13 }, (_, i) => i)
+function check(key: string, title: string, active: boolean) {
+  return `<label class="box full"><input type="checkbox" name="${key}" ${active ? 'checked' : ''}>${title}</label>`
+}
+export function visibility() {
+  modal(
+    'Postes visibles',
+    '<small class="full">Décochez les postes à masquer. Les opérations restent dans le journal et les totaux.</small>' +
+      posts.map((i) => check('show' + i, sectionName(i), !state.data.hidden?.includes(i))).join(''),
+    (x) =>
+      change('Affichage du budget', (d) => {
+        d.hidden = posts.filter((i) => !x['show' + i])
+      }),
+  )
+}
+export function setup(count = 0, onlyAccounts = false) {
+  const db = state.data,
+    month = state.month,
+    previous = db.accounts ?? []
+  let size = Math.max(count, previous.length, 1)
+  function account(i: number) {
+    const a = previous[i],
+      value = a?.openings[month]
+    return `<div class="fields full">${field('bank' + i, 'Compte ' + (i + 1), a?.name, 'maxlength="65" placeholder="Nom usuel" ' + (a || i < count ? 'required' : ''))}${field('initial' + i, 'Solde initial (€)', value == null ? '' : value / 100, 'inputmode="text" pattern="-?[0-9]{1,9}([,.][0-9]{1,2})?" placeholder="Facultatif"')}</div>`
+  }
+  modal(
+    onlyAccounts ? 'Mes comptes' : '1 sur 2 · Mes comptes',
+    `<p class="full small">${label(month)} · Quel est le solde de chaque compte avant la première opération du mois ? Laissez vide si vous ne le connaissez pas. Aucun IBAN nécessaire.</p>
+ ${db.openings?.[month] != null ? '<small class="full">Votre ancien solde global est conservé à part. Les alertes utiliseront la somme des soldes individuels une fois tous renseignés.</small>' : ''}
+ <div class="fields full" id="banks">${Array.from({ length: size }, (_, i) => account(i)).join('')}</div>
+ <button type="button" class="soft full" id="moreBank">+ Ajouter un compte</button>`,
+    (x) => {
+      const accounts: NonNullable<Budget['accounts']> = []
+      for (let i = 0; i < size; i++) {
+        const name = x['bank' + i]?.trim(),
+          v = x['initial' + i]
+        if (!name) {
+          if (previous[i] || v || (count && i < count)) return alert('Nommez chaque compte renseigné.')
+          continue
+        }
+        if (accounts.some((a) => a.name.toLowerCase() === name.toLowerCase()))
+          return alert('Choisissez deux noms différents.')
+        const openings = { ...previous[i]?.openings }
+        if (v) openings[month] = cents(v)
+        else delete openings[month]
+        accounts.push({ name, openings })
+      }
+      function saveAccounts(d: Budget) {
+        const rename = new Map(previous.map((a, i) => [a.name, accounts[i]!.name]))
+        for (const row of d.entries) {
+          if (row.account) row.account = rename.get(row.account) ?? row.account
+          if (row.destination) row.destination = rename.get(row.destination) ?? row.destination
+        }
+        d.accounts = accounts
+      }
+      if (onlyAccounts) return change('Comptes · ' + label(month), saveAccounts)
+      const fresh = !db.entries.length && !db.hidden && !db.starters?.length
+      modal(
+        '2 sur 2 · Mes habitudes',
+        `<small class="full">Cochez les libellés à proposer dans vos postes. Aucun montant ne sera ajouté. ${fresh ? 'Les postes sans sélection seront masqués et pourront être réactivés.' : ''}</small>` +
+          questions
+            .map(
+              ([q, , , names]) =>
+                `<details class="full"><summary>${q}</summary>${names.map((n) => check('pick' + suggestions.findIndex((s) => s.name === n), n, !!db.starters?.includes(n))).join('')}</details>`,
+            )
+            .join(''),
+        async (answers) => {
+          const chosen = suggestions.filter((_, i) => answers['pick' + i])
+          if (
+            await change('Personnalisation du budget', (d) => {
+              saveAccounts(d)
+              d.starters = chosen.map((s) => s.name)
+              const enabled = new Set(
+                chosen.filter((s) => fresh || !db.starters?.includes(s.name)).map((s) => s.section),
+              )
+              d.hidden = (fresh && chosen.length ? posts : (db.hidden ?? [])).filter((i) => !enabled.has(i))
+            })
+          )
+            go(5)
+        },
+        '',
+        'Appliquer',
+      )
+    },
+    '',
+    onlyAccounts ? 'Enregistrer' : 'Continuer',
+  )
+  dialog.querySelector('#moreBank')!.addEventListener('click', () => {
+    dialog.querySelector('#banks')!.insertAdjacentHTML('beforeend', account(size++))
+  })
+}

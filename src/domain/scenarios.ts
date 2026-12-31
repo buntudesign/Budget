@@ -24,6 +24,7 @@ function realSignature(db: Budget) {
           e.plan,
           e.actual,
           e.account || '',
+          e.destination || '',
           e.parts || [],
           e.composed ? db.cards?.[date]?.ids : [],
         ]),

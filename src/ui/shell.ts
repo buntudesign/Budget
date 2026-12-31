@@ -75,12 +75,14 @@ function menu() {
   const link = (i: number, name?: string) =>
     btn('page:' + i, name || routes[i]!.title, routes[i]!.icon, state.page === i ? 'active' : '')
   const space = (i: number) =>
-    btn(
-      'section:' + i,
-      sectionName(i),
-      sectionIcon(i),
-      state.page === 6 && state.section === i ? 'active' : '',
-    )
+    state.data.hidden?.includes(i)
+      ? ''
+      : btn(
+          'section:' + i,
+          sectionName(i),
+          sectionIcon(i),
+          state.page === 6 && state.section === i ? 'active' : '',
+        )
   modal(
     'MAP · ' + version,
     `${switcher()}<p class="small modeNote">${state.expert ? 'Tableaux détaillés, analyses et projections.' : 'Les essentiels du mois. Les deux vues partagent les mêmes données.'}</p>
@@ -91,7 +93,7 @@ function menu() {
  <h3>Mes tableaux</h3>
  ${state.expert ? [0, 2, 12, 3, 8, 4, 11].map(space).join('') : [2, 12, 11].map(space).join('')}${btn('lunch', 'Carte déjeuner', 'CreditCard')}
  ${link(3, 'Projets et réserve')}${state.expert ? link(8) + link(2) + link(4) : ''}
- <h3>Outils</h3>
+ <h3>Outils</h3>${state.trial ? '' : btn('setup', 'Personnaliser mon budget', 'Settings2')}
  ${state.trial ? '' : btn('docs', 'Documents', 'FileText')}${btn('chat', 'Discuter avec MAP', 'Lightbulb')}
  ${btn('opening', 'Solde de début de mois', 'Wallet')}${btn('carry', 'Reporter le mois', 'ArrowRight')}
  ${state.trial ? '' : btn('invite', 'Inviter une personne', 'ArrowLeftRight') + btn('settings', 'Mes données', 'Settings2')}

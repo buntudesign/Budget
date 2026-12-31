@@ -8,9 +8,9 @@ import { confirmTrial, exitTrial, nameTrial, removeTrial, startTrial } from './f
 import { ledger } from './core/transactions.js'
 import { invite, join } from './features/sharing.js'
 import { basket, ticketBook } from './features/groceries.js'
-import { edit, point, removeEntry, reportMonth } from './features/journal.js'
+import { assign, edit, point, removeEntry, reportMonth } from './features/journal.js'
 import { papers } from './features/documents.js'
-import { startBudget, replaceData, settings } from './features/settings.js'
+import { setup, visibility, startBudget, replaceData, settings } from './features/settings.js'
 import { managedFood, isCard, isMealCard, shift } from './domain/budget.js'
 import { compose, lunch } from './features/cards.js'
 import { chat, opening } from './features/insights.js'
@@ -37,14 +37,41 @@ document.addEventListener('click', (e) => {
   if (state.saving && action !== 'close') return
   if (
     state.trial &&
-    ['tick', 'statement', 'docs', 'invite', 'import', 'export', 'reset', 'undo', 'settings', 'join'].includes(
-      action,
-    )
+    [
+      'setup',
+      'visibility',
+      'skipSetup',
+      'tick',
+      'statement',
+      'docs',
+      'invite',
+      'import',
+      'export',
+      'reset',
+      'undo',
+      'settings',
+      'join',
+    ].includes(action)
   )
     return alert('Quittez la simulation pour utiliser cette fonction sur votre budget.')
   if (state.trial && ['edit', 'manual', 'remove', 'editCost'].includes(action) && entry?.actual != null)
     return alert('Cette opération est déjà réelle. Elle reste protégée.')
   switch (action) {
+    case 'setup':
+      return setup(Number(i) || 0)
+    case 'skipSetup':
+      return change('Configuration reportée', (d) => {
+        d.starters = []
+      })
+    case 'visibility':
+      return visibility()
+    case 'assign':
+      return assign(entry)
+    case 'transfer':
+      state.section = 13
+      return addToSection()
+    case 'starter':
+      return edit(undefined, Number(i))
     case 'mode':
       setExpert(i === '1')
       if (state.blank || state.vaultKey) {

@@ -9,6 +9,7 @@ export interface Entry {
   step?: number
   parts?: Part[]
   account?: string
+  destination?: string
   note?: string
   day?: number
   allocation?: boolean
@@ -226,4 +227,37 @@ export {
   revise,
   shift,
   totals,
+}
+
+// Separate bank movements from the consolidated budget. A transfer has two opposite legs.
+export function accountSummary(
+  db: import('./model.js').Budget,
+  month: string,
+  rows: import('./model.js').Row[],
+) {
+  const accounts = (db.accounts ?? []).map((a) => ({
+    name: a.name,
+    opening: a.openings[month],
+    paid: 0,
+    net: 0,
+    lines: [] as { row: import('./model.js').Row; value: number }[],
+  }))
+  const pending: typeof rows = []
+  for (const row of rows) {
+    if (row.kind === 'detail' || isMealCard(row)) continue
+    const source = accounts.find((a) => a.name === row.account)
+    const target = row.kind === 'transfer' ? accounts.find((a) => a.name === row.destination) : undefined
+    if (!source || (row.kind === 'transfer' && (!target || target === source))) {
+      pending.push(row)
+      continue
+    }
+    function post(account: (typeof accounts)[number], sign: number) {
+      account.lines.push({ row, value: sign * row.value })
+      account.paid += sign * (row.actual ?? 0)
+      account.net += sign * row.value
+    }
+    post(source, row.kind === 'income' ? 1 : -1)
+    if (target) post(target, 1)
+  }
+  return { accounts, pending }
 }

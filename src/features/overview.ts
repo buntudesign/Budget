@@ -27,7 +27,13 @@ function overview(t: Summary) {
   let g = state.data.goals.length,
     p = project(state.data, state.month),
     bills = state.rows.filter((e) => e.kind === 'expense' && e.actual == null)
-  return `<div class="grid"><div class="stack"><section class="hero">${scene}<small>Reste prévisionnel du mois</small><div class="amount">${money(t.balance)}</div><div class="row">${(
+  const welcome =
+    !state.trial &&
+    !state.data.entries.length &&
+    !state.data.log.length &&
+    !state.data.goals.length &&
+    !state.data.starters
+  return `${welcome ? `<section class="card"><h2>Combien de comptes souhaitez-vous suivre ?</h2><p class="small">Choisissez ensuite vos postes et vos libellés. Vous saisirez les montants à votre rythme.</p><div class="toolSet">${btn('setup:1', 'Un compte', '', 'primary')}${btn('setup:2', 'Plusieurs', '', 'soft')}${btn('skipSetup', 'Passer', '', 'link')}</div></section>` : ''}<div class="grid"><div class="stack"><section class="hero">${scene}<small>Reste prévisionnel du mois</small><div class="amount">${money(t.balance)}</div><div class="row">${(
     [
       ['Revenus', t.income, 'ArrowDownLeft'],
       ['Dépenses', t.expense, 'ArrowUpRight'],
@@ -63,6 +69,7 @@ function miniTools() {
       [11, 'Épargne'],
     ] as const
   )
+    .filter(([i]) => !state.data.hidden?.includes(i))
     .map(([i, n]) => btn('section:' + i, n, sectionIcon(i), 'soft'))
     .join('')}</div></section>`
 }

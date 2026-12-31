@@ -1,3 +1,4 @@
+import { suggestions } from '../domain/categories.js'
 import type { Entry } from '../domain/budget.js'
 import type { Row, Part, Summary } from '../domain/model.js'
 import { monthLine } from '../core/transactions.js'
@@ -5,6 +6,7 @@ import { state } from '../core/state.js'
 import {
   $,
   amount,
+  dialog,
   btn,
   categories,
   esc,
@@ -31,7 +33,7 @@ function list(entries: Row[]) {
     entries
       .map(
         (e) =>
-          `<div class="point"><button class="line"  data-do="edit:${state.rows.indexOf(e)}"><span class="badge" style="${e.flex ? 'background:#fff0dc;color:#a45a1c' : ''}">${icon(pict(e), 20)}</span><span class="grow"><b>${esc(e.name)}</b><small>${esc(e.cat)}${e.parts?.length ? ' · ' + e.parts.length + ' subdivisions' : ''}${e.day ? ' · le ' + e.day : ''}${e.account ? ' · ' + esc(e.account) : ''}</small></span><span class="end"><b class="${e.kind === 'income' ? 'pos' : ''}">${e.kind === 'income' ? '+ ' : e.kind === 'expense' ? '− ' : ''}${money(e.value)}</b><small>${managedFood(state.data, state.month, e.id) ? 'Géré dans Courses' : e.included ? 'Débit différé' : ['detail', 'transfer'].includes(e.kind) ? types[e.kind] : e.actual != null ? 'Réel ✓' : isCard(e) ? 'Composer' : 'Prévu'}</small></span></button>${!state.trial && !managedFood(state.data, state.month, e.id) && ['income', 'expense'].includes(e.kind) ? btn('tick:' + state.rows.indexOf(e), '', 'Check', e.actual == null ? 'tick' : 'tick paid', (e.actual == null ? 'Pointer ' : 'Annuler le pointage de ') + e.name + ' · ' + money(e.value)) : ''}</div>`,
+          `<div class="point"><button class="line"  data-do="edit:${state.rows.indexOf(e)}"><span class="badge" style="${e.flex ? 'background:#fff0dc;color:#a45a1c' : ''}">${icon(pict(e), 20)}</span><span class="grow"><b>${esc(e.name)}</b><small>${esc(e.cat)}${e.parts?.length ? ' · ' + e.parts.length + ' subdivisions' : ''}${e.day ? ' · le ' + e.day : ''}${e.account ? ' · ' + esc(e.account) : ''}${e.destination ? ' → ' + esc(e.destination) : ''}</small></span><span class="end"><b class="${e.kind === 'income' ? 'pos' : ''}">${e.kind === 'income' ? '+ ' : e.kind === 'expense' ? '− ' : ''}${money(e.value)}</b><small>${managedFood(state.data, state.month, e.id) ? 'Géré dans Courses' : e.included ? 'Débit différé' : ['detail', 'transfer'].includes(e.kind) ? types[e.kind] : e.actual != null ? 'Réel ✓' : isCard(e) ? 'Composer' : 'Prévu'}</small></span></button>${!state.trial && !managedFood(state.data, state.month, e.id) && ['income', 'expense'].includes(e.kind) ? btn('tick:' + state.rows.indexOf(e), '', 'Check', e.actual == null ? 'tick' : 'tick paid', (e.actual == null ? 'Pointer ' : 'Annuler le pointage de ') + e.name + ' · ' + money(e.value)) : ''}</div>`,
       )
       .join('') || '<div class="empty">Aucune opération à afficher.</div>'
   )
@@ -42,7 +44,10 @@ function filtered() {
       (e) =>
         (!state.cat || state.cat === e.cat) &&
         (!state.kind || state.kind === e.kind) &&
-        [e.name, e.cat, e.account].join(' ').toLowerCase().includes(state.search.toLowerCase()),
+        [e.name, e.cat, e.account, e.destination]
+          .join(' ')
+          .toLowerCase()
+          .includes(state.search.toLowerCase()),
     ),
   )
 }
@@ -55,7 +60,24 @@ function journal(t: Summary) {
 function historyView() {
   return `<section class="card"><h2>Historique des modifications</h2><p class="small">Toutes les modifications de ce budget sur cet appareil, de la plus récente à la plus ancienne.</p>${state.data.log.map((h) => `<div class="line"><span class="badge">${icon('History')}</span><div class="grow">${esc(h.text)}<small>${esc(new Date(h.date).toLocaleString('fr-FR'))}</small></div></div>`).join('') || '<div class="empty">Chaque ajout ou correction sera consigné ici.</div>'}</section>`
 }
-function edit(e?: Row) {
+function accountFields(e?: Row) {
+  const names = state.data.accounts?.map((a) => a.name) ?? []
+  const picker = (key: string, title: string, value = '') =>
+    names.length
+      ? select(
+          key,
+          title,
+          '<option value="">À affecter</option>' +
+            options([...new Set([...names, ...(value ? [value] : [])])], value),
+        )
+      : field(key, title, value, 'maxlength="65"')
+  return (
+    picker('account', 'Compte ou carte', e?.account) +
+    `<div id="targetAccount">${picker('destination', 'Compte destinataire', e?.destination)}</div>`
+  )
+}
+function edit(e?: Row, index?: number) {
+  const starter = index == null ? undefined : suggestions[index]
   let readParts: (() => Part[]) | undefined
   const original =
     e &&
@@ -74,15 +96,15 @@ function edit(e?: Row) {
   modal(
     (e ? 'Modifier' : 'Ajouter') + ' · ' + label(state.month),
     `
- ${field('name', 'Libellé', e?.name, 'required maxlength="90" placeholder="Ex. Assurance auto"', 'full')}
- ${select('kind', 'Type', typeOptions(e?.kind || state.kind || 'expense'))}
- ${field('cat', 'Catégorie', e?.cat || state.cat, 'required maxlength="70" list="cats" placeholder="Choisir ou saisir"')}<datalist id="cats">${options(categories())}</datalist>
+ ${field('name', 'Libellé', e?.name ?? starter?.name, 'required maxlength="90" placeholder="Ex. Assurance auto"', 'full')}
+ ${select('kind', 'Type', typeOptions(e?.kind || (starter ? (starter.section === 0 ? 'income' : 'expense') : state.kind) || 'expense'))}
+ ${field('cat', 'Catégorie', e?.cat || starter?.cat || state.cat, 'required maxlength="70" list="cats" placeholder="Choisir ou saisir"')}<datalist id="cats">${options(categories())}</datalist>
  ${amount('plan', 'Prévu', e?.plan)}${state.trial ? '<input type="hidden" name="actual" value=""><small>Simulation uniquement · aucun paiement réel</small>' : amount('actual', 'Réel ce mois', e?.actual, false)}
  ${e?.composed ? '' : splitMarkup('Subdiviser le montant (facultatif)')}
  <small class="full">Le réel remplace le prévu pour ce mois seul. Un zéro annule la somme. Les détails inclus et virements internes sont hors total.</small>
  ${scope}<div class="fields full" id="cycle">${select('step', 'Fréquence', [1, 2, 3, 6, 12].map((i) => opt(i, i === 1 ? 'Mensuelle' : 'Tous les ' + i + ' mois', base?.step || 1)).join(''))}
  ${field('end', 'Fin incluse', one ? '' : base.end, 'type="month" min="' + state.month + '" max="2199-12"')}</div>
- ${field('day', 'Jour du paiement', e?.day || '', 'type="number" min="1" max="31"')}${field('account', 'Compte ou carte', e?.account, 'maxlength="65"')}
+ ${field('day', 'Jour du paiement', e?.day || '', 'type="number" min="1" max="31"')}${accountFields(e)}
  <label class="box full"><input type="checkbox" name="flex" ${e?.flex ? 'checked' : ''}>Dépense ajustable pour mes projets</label>
  ${field('note', 'Note', e?.note, 'maxlength="180"', 'full')}`,
     (x) => {
@@ -94,6 +116,12 @@ function edit(e?: Row) {
         e?.cat !== 'Courses'
       )
         return alert('Le montant du mois est géré dans Courses. Ouvrez l’enveloppe pour le modifier.')
+      if (
+        x.kind === 'transfer' &&
+        state.data.accounts?.length &&
+        (!x.account || !x.destination || x.account === x.destination)
+      )
+        return alert('Choisissez deux comptes différents pour ce virement.')
       const parts = readParts?.() || []
       if (parts.some((p) => !p.name)) return alert('Indiquez le nom des subdivisions.')
       const entry: Entry = {
@@ -104,7 +132,8 @@ function edit(e?: Row) {
         id: e?.id || uid(),
         name: x.name.trim(),
         cat: x.cat.trim(),
-        account: x.account,
+        account: x.account.trim(),
+        destination: x.kind === 'transfer' ? x.destination?.trim() || undefined : undefined,
         note: x.note,
         kind: x.kind,
         flex: !!x.flex,
@@ -133,6 +162,14 @@ function edit(e?: Row) {
     e ? btn('remove:' + state.rows.indexOf(e), 'Retirer', 'Trash2', 'danger') : '',
   )
   const form = $('form')
+  const target = document.querySelector<HTMLElement>('#targetAccount')
+  if (target && form.elements.kind) {
+    const show = () => {
+      target.hidden = form.elements.kind.value !== 'transfer'
+    }
+    form.elements.kind.onchange = show
+    show()
+  }
   if (!e?.composed)
     readParts = wireSplit(e?.parts || [], (parts, total) => {
       form.elements.plan.readOnly = !!parts.length
@@ -261,3 +298,25 @@ function removeEntry(entry: Row) {
 }
 
 export { edit, filtered, historyView, journal, list, point, removeEntry, reportMonth }
+
+export function assign(e: Row) {
+  const transfer = e.kind === 'transfer'
+  modal(
+    esc(e.name),
+    accountFields(e) +
+      '<small class="full">Affectation pour ' +
+      label(state.month) +
+      ' uniquement. Pour modifier une série, ouvrez le journal.</small>',
+    (x) => {
+      if (transfer && (!x.account || !x.destination || x.account === x.destination))
+        return alert('Choisissez deux comptes différents.')
+      return change('Affectation · ' + e.name, (d) => {
+        const raw = rawItems(d, state.month).find((r) => r.id === e.id)!
+        d.entries.push(
+          monthLine(raw, { account: x.account, destination: transfer ? x.destination : undefined }),
+        )
+      })
+    },
+  )
+  dialog.querySelector<HTMLElement>('#targetAccount')!.hidden = !transfer
+}
