@@ -40,8 +40,8 @@ export interface Funding {
 }
 export interface Basket {
   frequency?: import('./grocery-periods.js').GroceryFrequency
-  rollover?: boolean
-  periodActual?: number[]
+  rollover?: boolean | boolean[]
+  periodActual?: (number | null)[]
   linked?: boolean
   id: string
   items: Product[]

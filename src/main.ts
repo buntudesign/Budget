@@ -11,7 +11,7 @@ import { basket, ticketBook } from './features/groceries.js'
 import { edit, point, removeEntry, reportMonth } from './features/journal.js'
 import { papers } from './features/documents.js'
 import { startBudget, replaceData, settings } from './features/settings.js'
-import { isCard, isMealCard, shift } from './domain/budget.js'
+import { managedFood, isCard, isMealCard, shift } from './domain/budget.js'
 import { compose, lunch } from './features/cards.js'
 import { chat, opening } from './features/insights.js'
 import { debtForm, allocate, loanForm, loansPage } from './features/loans.js'
@@ -29,6 +29,12 @@ document.addEventListener('click', (e) => {
   if (!button) return
   const [action = '', i] = button.dataset.do!.split(':'),
     entry = state.rows[Number(i)]!
+  if (
+    entry &&
+    ['edit', 'manual', 'editCost', 'remove', 'tick'].includes(action) &&
+    managedFood(state.data, state.month, entry.id)
+  )
+    return basket(entry)
   if (state.saving && action !== 'close') return
   if (
     state.trial &&
@@ -126,7 +132,6 @@ document.addEventListener('click', (e) => {
       if (isMealCard(entry)) lunch()
       else if (isCard(entry)) compose(entry)
       else if (entry.included) compose(state.rows.find((e) => e.composed)!)
-      else if (entry.cat === 'Courses' && entry.kind === 'expense') basket(entry)
       else edit(entry)
       break
     case 'manual':

@@ -30,8 +30,9 @@ import {
 } from '../domain/documents.js'
 import { addPaper, formats, protect, recover, storePaper } from '../core/storage.js'
 import { cents, euros, label, money, uid } from '../core/format.js'
-import { monthOK, rawItems } from '../domain/budget.js'
+import { managedFood, monthOK, rawItems } from '../domain/budget.js'
 import { documentText, workbook, isExcel } from './readers.js'
+import { grocerySummary } from '../domain/grocery-periods.js'
 import { ticketSum } from '../domain/receipts.js'
 import { change } from '../ui/changes.js'
 import { ticketBook } from './groceries.js'
@@ -349,7 +350,9 @@ function reviewDocument(
           const k = val(el, 'kind'),
             dt = val(el, 'date').slice(0, 7)
           const possible = monthOK(dt)
-            ? rawItems(state.data, dt).filter((t) => t.kind === k && t.actual == null)
+            ? rawItems(state.data, dt).filter(
+                (t) => t.kind === k && t.actual == null && !managedFood(state.data, dt, t.id),
+              )
             : []
           possible.sort((a, b) => Math.abs(a.plan - x.value) - Math.abs(b.plan - x.value))
           el.querySelector<HTMLInputElement>('[name=link]')!.innerHTML =
@@ -368,6 +371,21 @@ function reviewDocument(
         }
         links()
       }
+    }
+    if (receipt) {
+      const purchase = form.querySelector<HTMLInputElement>('[name=purchase]')!
+      const check = form.elements.charge
+      const info = check.closest('label')!.nextElementSibling!
+      const normal = info.textContent
+      const refresh = () => {
+        check.disabled = managedFood(state.data, purchase.value.slice(0, 7))
+        if (check.disabled) check.checked = false
+        info.textContent = check.disabled
+          ? 'Le module Courses intègre ce ticket dans son total sans ajouter de deuxième dépense.'
+          : normal
+      }
+      purchase.onchange = refresh
+      refresh()
     }
     lines.forEach(append)
     recalc()
@@ -437,7 +455,7 @@ function reviewDocument(
         )
           return
         ticket = { store, date, rows, ref: ref || docId.slice(0, 8), docId }
-        if (form.elements.charge.checked)
+        if (form.elements.charge.checked && !managedFood(state.data, date.slice(0, 7)))
           ops.push({ date, name: store, cat: 'Courses', value: total, kind: 'expense' })
       } else {
         for (const el of rowsHere()) {
@@ -467,6 +485,11 @@ function reviewDocument(
           }
           if (link && ops.some((o) => o.link === link && o.date.slice(0, 7) === date.slice(0, 7))) {
             message.textContent = 'Deux paiements visent la même prévision.'
+            return
+          }
+          if (kind === 'expense' && cat === 'Courses' && managedFood(state.data, date.slice(0, 7))) {
+            message.textContent =
+              'Ce mois est géré dans Courses. Décochez cette opération et renseignez le total dans l’enveloppe.'
             return
           }
           const planned = val(el, 'status') === 'planned'
@@ -502,7 +525,20 @@ function reviewDocument(
         await change(
           type + ' · ' + (ticket ? ticket.rows.length + ' articles' : ops.length + ' opération(s)'),
           (d) => {
-            if (ticket) (d.receipts ??= []).push(ticket)
+            if (ticket) {
+              ;(d.receipts ??= []).push(ticket)
+              const month = ticket.date.slice(0, 7),
+                basket = d.baskets?.[month]
+              if (basket?.linked) {
+                const summary = grocerySummary(month, basket, d.receipts)
+                basket.spent = summary.spent
+                const line = d.entries.findLast(
+                  (e) => e.id === basket.id && e.start === month && e.end === month,
+                )
+                if (!line) throw Error('Ligne Courses introuvable')
+                line.actual = summary.actual
+              }
+            }
             for (const o of ops) {
               const start = o.date.slice(0, 7),
                 day = Number(o.date.slice(-2))

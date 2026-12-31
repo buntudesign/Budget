@@ -636,3 +636,104 @@ test('Excel · débit, crédit, colonnes réaffectées et montants ambigus', () 
   )
   assert.equal(result.skipped, 1)
 })
+
+test('Courses · répartition exacte, années bissextiles et fin de mois', () => {
+  const { groceryPeriods } = require('./.test/src/domain/grocery-periods.js')
+  for (const [month, days] of [
+    ['2031-02', 28],
+    ['2032-02', 29],
+    ['2031-04', 30],
+    ['2031-01', 31],
+  ]) {
+    for (const [frequency, count] of [
+      ['monthly', 1],
+      ['twice', 2],
+      ['three', 3],
+      ['weekly', Math.ceil(days / 7)],
+    ]) {
+      const rows = groceryPeriods(month, 33333, frequency, [], true)
+      assert.equal(rows.length, count)
+      assert.equal(
+        rows.reduce((sum, r) => sum + r.planned, 0),
+        33333,
+      )
+      assert.equal(rows.at(-1).end, days)
+      assert.ok(
+        rows.every(
+          (r, i) => r.start === (rows[i - 1]?.end ?? 0) + 1 && r.actual === null && r.incoming === 0,
+        ),
+      )
+    }
+  }
+  assert.equal(groceryPeriods('2031-01', 31000, 'weekly', [], false)[4].planned, 3000)
+})
+test('Courses · report facultatif, zéro explicite et dépassement', () => {
+  const { groceryPeriods } = require('./.test/src/domain/grocery-periods.js')
+  const periods = groceryPeriods('2031-03', 30000, 'three', [6000, 14500, 0], [true, true, true])
+  assert.deepEqual(
+    periods.map((p) => p.available),
+    [10000, 14000, 10000],
+  )
+  assert.deepEqual(
+    periods.map((p) => p.report),
+    [4000, 0, 0],
+  )
+  assert.equal(periods[1].difference, -500)
+  assert.equal(groceryPeriods('2031-03', 30000, 'three', [0], true)[1].available, 20000)
+  assert.equal(groceryPeriods('2031-03', 30000, 'three', [0], false)[1].available, 10000)
+})
+test('Courses · ticket compté une fois, budget verrouillé et report du mois sans réels', () => {
+  const { grocerySummary } = require('./.test/src/domain/grocery-periods.js')
+  const { managedFood, carry, totals } = require('./.test/src/domain/budget.js')
+  const db = fresh(),
+    m = '2031-12'
+  const b = {
+    id: 'g',
+    items: [],
+    limit: 30000,
+    periodActual: [6000, null],
+    frequency: 'twice',
+    rollover: [true, false],
+    linked: true,
+    funding: [],
+    third: 0,
+    spent: 8000,
+    excluded: [],
+  }
+  db.baskets = { [m]: b }
+  db.receipts = ['02', '20'].map((day) => ({
+    date: m + '-' + day,
+    ref: day,
+    store: 'Test',
+    rows: [['Article', 1, 2000, 0]],
+  }))
+  const { plan, actual } = grocerySummary(m, b, db.receipts)
+  assert.equal(actual, 8000)
+  db.entries = [
+    {
+      id: 'g',
+      cat: 'Courses',
+      name: 'Test',
+      kind: 'expense',
+      start: m,
+      end: m,
+      step: 1,
+      plan,
+      actual,
+      single: true,
+    },
+  ]
+  validate(db)
+  assert.equal(totals(db, m).expense, 8000)
+  assert.equal(managedFood(db, m, 'g'), true)
+  db.entries[0].plan++
+  assert.throws(() => validate(db))
+  db.entries[0].plan--
+  carry(db, m)
+  validate(db)
+  assert.equal(managedFood(db, '2032-01'), false)
+  assert.deepEqual(db.baskets['2032-01'].periodActual, [])
+  assert.equal(db.baskets['2032-01'].rollover, false)
+  assert.equal(totals(db, '2032-01').expense, 30000)
+  assert.equal(totals(db, '2032-01').rows[0].actual, null)
+})

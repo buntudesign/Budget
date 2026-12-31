@@ -21,7 +21,7 @@ import {
   wireSplit,
 } from '../ui/components.js'
 import { cents, euros, label, money, uid } from '../core/format.js'
-import { carry, isCard, rawItems, revise, shift, totals } from '../domain/budget.js'
+import { managedFood, carry, isCard, rawItems, revise, shift, totals } from '../domain/budget.js'
 import { change } from '../ui/changes.js'
 import { validate } from '../domain/validation.js'
 import { go } from '../ui/navigation.js'
@@ -31,7 +31,7 @@ function list(entries: Row[]) {
     entries
       .map(
         (e) =>
-          `<div class="point"><button class="line"  data-do="edit:${state.rows.indexOf(e)}"><span class="badge" style="${e.flex ? 'background:#fff0dc;color:#a45a1c' : ''}">${icon(pict(e), 20)}</span><span class="grow"><b>${esc(e.name)}</b><small>${esc(e.cat)}${e.parts?.length ? ' · ' + e.parts.length + ' subdivisions' : ''}${e.day ? ' · le ' + e.day : ''}${e.account ? ' · ' + esc(e.account) : ''}</small></span><span class="end"><b class="${e.kind === 'income' ? 'pos' : ''}">${e.kind === 'income' ? '+ ' : e.kind === 'expense' ? '− ' : ''}${money(e.value)}</b><small>${e.included ? 'Dans Amex' : ['detail', 'transfer'].includes(e.kind) ? types[e.kind] : e.actual != null ? 'Réel ✓' : isCard(e) ? 'Composer' : 'Prévu'}</small></span></button>${!state.trial && ['income', 'expense'].includes(e.kind) ? btn('tick:' + state.rows.indexOf(e), '', 'Check', e.actual == null ? 'tick' : 'tick paid', (e.actual == null ? 'Pointer ' : 'Annuler le pointage de ') + e.name + ' · ' + money(e.value)) : ''}</div>`,
+          `<div class="point"><button class="line"  data-do="edit:${state.rows.indexOf(e)}"><span class="badge" style="${e.flex ? 'background:#fff0dc;color:#a45a1c' : ''}">${icon(pict(e), 20)}</span><span class="grow"><b>${esc(e.name)}</b><small>${esc(e.cat)}${e.parts?.length ? ' · ' + e.parts.length + ' subdivisions' : ''}${e.day ? ' · le ' + e.day : ''}${e.account ? ' · ' + esc(e.account) : ''}</small></span><span class="end"><b class="${e.kind === 'income' ? 'pos' : ''}">${e.kind === 'income' ? '+ ' : e.kind === 'expense' ? '− ' : ''}${money(e.value)}</b><small>${managedFood(state.data, state.month, e.id) ? 'Géré dans Courses' : e.included ? 'Dans Amex' : ['detail', 'transfer'].includes(e.kind) ? types[e.kind] : e.actual != null ? 'Réel ✓' : isCard(e) ? 'Composer' : 'Prévu'}</small></span></button>${!state.trial && !managedFood(state.data, state.month, e.id) && ['income', 'expense'].includes(e.kind) ? btn('tick:' + state.rows.indexOf(e), '', 'Check', e.actual == null ? 'tick' : 'tick paid', (e.actual == null ? 'Pointer ' : 'Annuler le pointage de ') + e.name + ' · ' + money(e.value)) : ''}</div>`,
       )
       .join('') || '<div class="empty">Aucune opération à afficher.</div>'
   )
@@ -87,6 +87,13 @@ function edit(e?: Row) {
  ${field('note', 'Note', e?.note, 'maxlength="180"', 'full')}`,
     (x) => {
       if (!x.name.trim() || !x.cat.trim()) return alert('Indiquez le libellé et la catégorie.')
+      if (
+        x.cat.trim() === 'Courses' &&
+        x.kind === 'expense' &&
+        managedFood(state.data, state.month) &&
+        e?.cat !== 'Courses'
+      )
+        return alert('Le montant du mois est géré dans Courses. Ouvrez l’enveloppe pour le modifier.')
       const parts = readParts?.() || []
       if (parts.some((p) => !p.name)) return alert('Indiquez le nom des subdivisions.')
       const entry: Entry = {

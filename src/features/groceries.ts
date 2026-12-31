@@ -3,12 +3,11 @@ import type { Receipt, Article, Funding, Basket } from '../domain/model.js'
 import { state } from '../core/state.js'
 import { $, amount, btn, dialog, esc, field, modal, opt, options, select } from '../ui/components.js'
 import { cents, euros, label, money, uid } from '../core/format.js'
-import { grocerySpent, products, receiptQuantity, ticketSum } from '../domain/receipts.js'
+import { grocerySummary, groceryPeriods, type GroceryFrequency } from '../domain/grocery-periods.js'
+import { products, receiptQuantity, ticketSum } from '../domain/receipts.js'
 import { mealCard, rawItems } from '../domain/budget.js'
 import { change } from '../ui/changes.js'
 import { monthLine } from '../core/transactions.js'
-
-import { groceryPeriods, type GroceryFrequency } from '../domain/grocery-periods.js'
 
 const shortDate = (d: string) => d.split('-').reverse().join('/')
 function ticketBook() {
@@ -22,58 +21,46 @@ function ticketBook() {
 }
 function basket(entry?: Entry | null, ticketChoice: Receipt | null = null) {
   const arr = products(state.data, state.month, ticketChoice)
-  const targets = rawItems(state.data, state.month).filter((e) => e.cat === 'Courses' && e.kind === 'expense')
+  const targets = rawItems(state.data, state.month).filter(
+    (e) =>
+      e.cat === 'Courses' && e.kind === 'expense' && !state.data.cards?.[state.month]?.ids.includes(e.id),
+  )
   const old = state.data.baskets?.[state.month],
-    chosen = entry || targets.find((x) => x.id === old?.id) || targets[0]
+    chosen =
+      entry || targets.find((x) => x.id === old?.id) || targets.find((t) => t.actual == null) || targets[0],
+    linked = old?.linked
   modal(
     'Courses · ' + label(state.month),
-    `<div class="pair">${btn('tickets', 'Tickets (' + (state.data.receipts?.length || 0) + ')', 'ReceiptText', 'soft')}${entry ? btn('editCost:' + state.rows.findIndex((row) => row.id === entry.id), 'Opération', 'Pencil') : ''}</div>
- <p class="small">${ticketChoice ? 'Quantités du ticket du ' + shortDate(ticketChoice.date) + ' · prix hors remises.' : 'Quantités du dernier achat de chaque article, sauf modification manuelle.'} Cochez les articles à prévoir ce mois-ci. Seules les lignes cochées entrent dans le total.</p>
- <form id="groceries">${groceryPanel(old, chosen)}<section class="shoppingList"><div class="pair"><b id="basketTotal"></b><button type="button" class="soft" id="addFood">+ Article</button></div>
+    `<div class="pair">${btn('tickets', 'Tickets (' + (state.data.receipts?.length || 0) + ')', 'ReceiptText', 'soft')}${entry && !linked ? btn('editCost:' + state.rows.findIndex((row) => row.id === entry.id), 'Opération', 'Pencil') : ''}</div>
+ <form id="groceries">${groceryPanel(old, chosen)}<section class="shoppingList"> <p class="small">${ticketChoice ? 'Quantités du ticket du ' + shortDate(ticketChoice.date) + ' · prix hors remises.' : 'Quantités du dernier achat de chaque article, sauf modification manuelle.'} Cochez les articles à prévoir ce mois-ci. Seules les lignes cochées entrent dans le total.</p>
+<div class="pair"><b id="basketTotal"></b><button type="button" class="soft" id="addFood">+ Article</button></div>
  <div class="fields"><input id="findFood" type="search" placeholder="Rechercher" aria-label="Rechercher un article"><select id="foodFilter" aria-label="Afficher"><option value="active">Mon panier</option><option value="all">Tous (${arr.length})</option><option value="often">Récurrents (${arr.filter((x) => x.count >= 2).length})</option></select></div>
  <div class="food"><b>Article</b><b>Qté</b><b>Prix (€)</b><b>Total</b></div><div id="foodList"></div>
  </section><div class="foodApply"><small>Le panier représente le mois entier. La part prévue des tiers hors revenus est déduite. Les moyens de paiement ne créent pas d’autres écritures.</small>
  <p id="netFood"></p>
- ${targets.length ? select('target', 'Ligne à remplacer ce mois', targets.map((t) => opt(esc(t.id), esc(t.name) + ' · ' + money(t.plan) + (t.actual != null ? ' (déjà payée)' : ''), chosen?.id)).join('')) : '<p class="small">Appliquer créera une ligne Courses pour ce mois.</p>'}
- <div class="actions"><button class="soft" value="save">Garder le panier</button><button class="primary" value="apply">Appliquer au budget</button></div></div></form>`,
+ ${linked ? '<p class="small">Montant géré dans Courses pour ce mois.</p>' : targets.length ? select('target', 'Ligne à remplacer ce mois', targets.map((t) => opt(esc(t.id), esc(t.name) + ' · ' + money(t.plan) + (t.actual != null ? ' (déjà payée)' : ''), chosen?.id)).join('')) : '<p class="small">Appliquer créera une ligne Courses pour ce mois.</p>'}
+ <div class="actions">${linked ? '<button class="soft" type="button" id="manualFood">Revenir à la saisie manuelle</button>' : '<button class="soft" value="save">Garder sans lier au budget</button>'}<button class="primary" value="apply">${linked ? 'Enregistrer' : 'Appliquer au budget'}</button></div></div></form>`,
   )
   dialog.className = 'shopping'
+  if (linked)
+    $('#manualFood').onclick = () => {
+      if (
+        confirm(
+          'Conserver les derniers montants enregistrés et déverrouiller la ligne du budget pour ce mois ? Les changements non enregistrés seront perdus.',
+        )
+      )
+        void change('Courses · saisie manuelle', (d) => {
+          d.baskets![state.month]!.linked = false
+        })
+    }
   const list = $('#foodList'),
     filter = $('#foodFilter'),
     query = $('#findFood'),
     form = $('#groceries')
   filter.value = ticketChoice ? 'active' : 'all'
-  let net = 0,
+  let cartTotal = 0,
+    net = 0,
     finance: ReturnType<ReturnType<typeof fundingEditor>>
-  const frequency = form.querySelector<HTMLSelectElement>('[name="foodFrequency"]')!
-  const rollover = form.querySelector<HTMLInputElement>('[name="foodRollover"]')!
-  const periodArea = $('#foodPeriods')
-  let periodActual = [...(old?.periodActual ?? [])]
-  function paintPeriods() {
-    const limit = cents(form.elements.limit.value)
-    if (!Number.isSafeInteger(limit) || limit < 0) return
-    const periods = groceryPeriods(state.month, limit, frequency.value as GroceryFrequency, periodActual, rollover.checked)
-    periodArea.innerHTML = periods.map((p, i) => `<div class="fields"><div><b>Du ${p.start} au ${p.end}</b><small>Disponible : ${money(p.available)}</small><small class="${p.difference < 0 ? 'neg' : 'pos'}">Écart : ${money(p.difference)}</small></div>${amount('period' + i, 'Dépense réelle', p.spent)}</div>`).join('')
-  }
-  let previousFrequency = frequency.value
-  frequency.onchange = () => {
-    if (periodActual.some(Boolean) && !confirm('Réinitialiser les dépenses par période ?')) {
-      frequency.value = previousFrequency
-      return
-    }
-    previousFrequency = frequency.value
-    periodActual = []
-    paintPeriods()
-  }
-  rollover.onchange = paintPeriods
-  form.elements.limit.addEventListener('change', paintPeriods)
-  periodArea.onchange = () => {
-    const values = [...periodArea.querySelectorAll<HTMLInputElement>('input')].map(input => cents(input.value))
-    if (values.some(v => !Number.isSafeInteger(v) || v < 0)) return
-    periodActual = values
-    paintPeriods()
-  }
-  paintPeriods()
   const funds = fundingEditor(old, sum)
   function sum() {
     let total = 0
@@ -87,7 +74,12 @@ function basket(entry?: Entry | null, ticketChoice: Receipt | null = null) {
     }
     $('#basketTotal').textContent = 'Panier · ' + money(total)
     finance = funds()
-    net = Math.max(0, total - finance.third)
+    cartTotal = total
+    net = finance.plan
+    $('#useCart').onclick = () => {
+      form.elements.limit.value = euros(total)
+      sum()
+    }
     $('#foodStatus').textContent =
       'Dépensé ' +
       money(finance.spent) +
@@ -95,7 +87,11 @@ function basket(entry?: Entry | null, ticketChoice: Receipt | null = null) {
       (total > finance.limit
         ? 'Panier au-dessus du budget de ' + money(total - finance.limit)
         : 'Marge sur le panier ' + money(finance.limit - total))
-    $('#netFood').textContent = 'À prévoir · ' + money(net)
+    $('#netFood').textContent =
+      'Budget · prévu ' +
+      money(net) +
+      ' · réel ' +
+      (finance.actual == null ? 'non saisi' : money(finance.actual))
   }
   function show() {
     for (const [i, row] of [...list.querySelectorAll<HTMLElement>('.food')].entries()) {
@@ -169,30 +165,35 @@ function basket(entry?: Entry | null, ticketChoice: Receipt | null = null) {
     sum()
     if (net < 0 || net > 1e11 || !Number.isSafeInteger(net))
       return alert('Vérifiez les prix et la participation.')
-    const target = targets.find((t) => t.id === form.elements.target?.value),
-      apply = (e.submitter as HTMLButtonElement | null)?.value === 'apply'
+    const target = linked ? chosen : targets.find((t) => t.id === form.elements.target?.value),
+      apply = !!linked || (e.submitter as HTMLButtonElement | null)?.value === 'apply'
     if (
       apply &&
       finance.limit &&
-      net + finance.third > finance.limit &&
+      cartTotal > finance.limit &&
       !confirm('Ce panier dépasse l’enveloppe. Continuer ?')
     )
       return
-    if (apply && target?.actual != null)
-      return alert('Cette opération a déjà été payée. Vous pouvez garder le panier séparément.')
+    if (apply && !linked && target?.actual != null && finance.actual !== target.actual)
+      return alert(
+        'Cette ligne est déjà pointée. Renseignez le même total réel dans les périodes ou corrigez le pointage avant de la lier.',
+      )
     if (
       apply &&
+      !linked &&
       !confirm(
-        (finance.spent ? 'Vérifiez les paiements déjà inscrits au journal pour éviter les doublons. ' : '') +
-          label(state.month) +
+        label(state.month) +
           ' · ' +
-          (target ? 'Remplacer ' + money(target.plan) : 'Créer la dépense') +
-          ' par ' +
+          (target ? 'Lier « ' + target.name + ' »' : 'Créer une ligne Courses') +
+          ' au module Courses ? Prévu ' +
           money(net) +
-          ' ?',
+          ' · réel ' +
+          (finance.actual === null ? 'non saisi' : money(finance.actual)) +
+          '. Les modifications se feront dans Courses.',
       )
     )
       return
+
     const id = target?.id || uid()
     await change(
       'Panier · ' + label(state.month) + (apply ? ' · budget mis à jour' : ' · enregistré'),
@@ -207,11 +208,15 @@ function basket(entry?: Entry | null, ticketChoice: Receipt | null = null) {
             manualQty: q !== lastQty,
             manualPrice: p !== lastPrice,
           })),
-          ...finance,
-          frequency: frequency.value as GroceryFrequency,
-          rollover: rollover.checked,
-          periodActual,
-          linked: old?.linked ?? false,
+          limit: finance.limit,
+          spent: finance.spent,
+          third: finance.third,
+          excluded: finance.excluded,
+          funding: finance.funding,
+          linked: apply,
+          frequency: finance.frequency,
+          periodActual: finance.periodActual,
+          rollover: finance.rollover,
           id,
         }
         if (apply)
@@ -227,7 +232,7 @@ function basket(entry?: Entry | null, ticketChoice: Receipt | null = null) {
                 actual: null,
                 note: '',
               },
-              { plan: net },
+              { plan: net, actual: finance.actual, parts: [], pointOnly: false },
             ),
           )
       },
@@ -242,21 +247,38 @@ function monthTickets() {
 function groceryPanel(old: Basket | undefined, chosen?: Entry) {
   const tickets = monthTickets()
   const card = mealCard(state.data, state.month)
+  const posted = new Set(state.data.entries.map((e) => e.docId).filter(Boolean))
   const budget = old?.limit ?? chosen?.plan ?? card?.value ?? 0
-  return `<section class="foodBudget"><div class="fields">${amount('limit', 'Enveloppe du mois', budget)}<div><small>Encore disponible</small><b id="availableFood"></b></div></div>
+  return `<section class="foodBudget"><div class="fields">${amount('limit', 'Enveloppe du mois', budget)}<div><small><span id="remainTitle">Disponible</span></small><b id="availableFood"></b></div></div>
  <div class="track"><div id="spentBar"></div></div><small id="foodStatus"></small>
- <div class="fields">${select('foodFrequency', 'Fréquence des courses', [['weekly','Hebdomadaire'],['twice','Deux fois par mois'],['three','Trois fois par mois'],['monthly','Mensuelle']].map(([v,n]) => opt(v!,n!,old?.frequency ?? 'monthly')).join(''))}</div>
- <label class="box"><input name="foodRollover" type="checkbox" ${old?.rollover ? 'checked' : ''}>Reporter le disponible à la période suivante</label>
- <p class="small">Suivi par période : ces montants ne sont pas encore synchronisés avec les tickets ni le budget.</p>
+ ${select(
+   'foodFrequency',
+   'Rythme des courses',
+   (
+     [
+       ['weekly', 'Chaque semaine'],
+       ['twice', 'Deux fois par mois'],
+       ['three', 'Trois fois par mois'],
+       ['monthly', 'Une fois par mois'],
+     ] as const
+   )
+     .map(([v, t]) => opt(v, t, old?.frequency ?? 'monthly'))
+     .join(''),
+ )}
+ <small>Saisissez le total de chaque période, tickets compris. Un champ vide utilise les tickets. Saisissez 0 si vous n’avez rien dépensé. Le report reste dans le mois.</small>
  <div id="foodPeriods"></div>
+ <small>Le réel du mois couvre au minimum les tickets et paiements sans ticket enregistrés. La part payée par un tiers hors revenus est déduite dans le budget.</small>
+ <button class="primary" value="apply">${old?.linked ? 'Enregistrer les courses' : 'Appliquer au budget'}</button>
+ <button type="button" id="useCart" class="link">Utiliser le total du panier comme enveloppe</button>
  <details><summary>Financement, collecte et paiements</summary>
  <p class="small">Indiquez les fonds prévus, la somme reçue et le moyen de paiement. La colonne « Payé » est réservée aux achats sans ticket intégré.</p>
  <div id="funds"></div><button type="button" class="soft" id="moreFunds">+ Financement</button><p id="fundSummary"></p>
  ${tickets.length ? '<b>Tickets déduits de l’enveloppe</b>' : '<small>Les tickets de ce mois seront déduits automatiquement.</small>'}
- ${tickets.map((t, i) => `<label class="box"><input class="spentTicket" type="checkbox" value="${i}" ${old?.excluded?.includes(t.docId || t.ref) ? '' : 'checked'}>${shortDate(t.date)} · ${esc(t.store)} · ${money(ticketSum(t.rows))}</label>`).join('')}
+ ${tickets.map((t, i) => `<label class="box"><input class="spentTicket" type="checkbox" ${t.docId && posted.has(t.docId) ? 'disabled' : ''} value="${i}" ${old?.excluded?.includes(t.docId || t.ref) || (t.docId && posted.has(t.docId)) ? '' : 'checked'}>${shortDate(t.date)} · ${esc(t.store)} · ${money(ticketSum(t.rows))}</label>`).join('')}
  </details></section>`
 }
 function fundingEditor(old: Basket | undefined, update: () => void) {
+  const summarize = periodEditor(old, update)
   const area = $('#funds'),
     tickets = monthTickets()
   const card = mealCard(state.data, state.month)
@@ -306,10 +328,13 @@ function fundingEditor(old: Basket | undefined, update: () => void) {
     })
     const total = (k: 'planned' | 'collected' | 'paid') => funding.reduce((s, f) => s + f[k], 0)
     const third = funding.reduce((s, f) => s + (f.external ? f.planned : 0), 0)
-    const limit = cents($('#groceries').elements.limit.value)
-    const spent = grocerySpent(tickets, { excluded, funding })
+    const value = cents($('#groceries').elements.limit.value),
+      limit = Number.isSafeInteger(value) ? Math.max(value, 0) : 0
+    const summary = summarize({ limit, funding, third, excluded }),
+      spent = summary.spent
     const remain = limit - spent
-    $('#availableFood').textContent = money(remain)
+    $('#remainTitle').textContent = remain < 0 ? 'Hors budget' : 'Disponible'
+    $('#availableFood').textContent = money(Math.abs(remain))
     $('#availableFood').className = remain < 0 ? 'neg' : 'pos'
     $('#spentBar').style.width = Math.min(100, (spent / Math.max(1, limit)) * 100) + '%'
     $('#fundSummary').textContent =
@@ -321,7 +346,7 @@ function fundingEditor(old: Basket | undefined, update: () => void) {
       money(Math.max(0, total('planned') - total('collected'))) +
       ' · non financé ' +
       money(Math.max(0, limit - total('planned')))
-    return { limit, funding, third, spent, excluded }
+    return summary
   }
 }
 
@@ -336,3 +361,112 @@ function receiptLines(rows: Article[]) {
 }
 
 export { basket, monthTickets, ticketBook }
+
+function periodEditor(old: Basket | undefined, update: () => void) {
+  const tracking = {
+    frequency: old?.frequency ?? 'monthly',
+    periodActual: [...(old?.periodActual ?? [])],
+    rollover: Array.isArray(old?.rollover) ? [...old.rollover] : ([] as boolean[]),
+  }
+  if (old?.rollover === true) tracking.rollover = Array(5).fill(true)
+  const selector = dialog.querySelector<HTMLSelectElement>('[name=foodFrequency]')!
+  const area = $('#foodPeriods')
+  function paint() {
+    const ranges = groceryPeriods(
+      state.month,
+      0,
+      tracking.frequency,
+      tracking.periodActual,
+      tracking.rollover,
+    )
+    area.innerHTML = ranges
+      .map(
+        (r, i) => `<div class="foodPeriod">
+      <div class="pair"><b>Du ${r.start} au ${r.end}</b><strong class="share"></strong></div>
+      <div class="fields">${amount('spent' + i, 'Dépensé', tracking.periodActual[i], false)}<div class="gap"></div></div>
+      <small class="periodNote"></small>
+      ${i < ranges.length - 1 ? `<label class="box carryFood"><input name="foodRollover" type="checkbox" ${tracking.rollover[i] ? 'checked' : ''}><span></span></label>` : ''}</div>`,
+      )
+      .join('')
+    for (const [i, row] of [...area.children].entries()) {
+      tracking.periodActual[i] ??= null
+      tracking.rollover[i] ??= false
+      const input = row.querySelector<HTMLInputElement>('[name=spent' + i + ']')!
+      input.placeholder = 'Non saisi'
+      input.oninput = () => {
+        tracking.periodActual[i] =
+          input.value.trim() && cents(input.value) >= 0 && Number.isSafeInteger(cents(input.value))
+            ? cents(input.value)
+            : null
+      }
+      const check = row.querySelector<HTMLInputElement>('[type=checkbox]')
+      if (check)
+        check.oninput = () => {
+          tracking.rollover[i] = check.checked
+        }
+    }
+  }
+  selector.onchange = () => {
+    const frequency = selector.value as GroceryFrequency
+    const before = groceryPeriods(
+      state.month,
+      0,
+      tracking.frequency,
+      tracking.periodActual,
+      tracking.rollover,
+    )
+    if (
+      tracking.periodActual.some((x) => x != null) &&
+      !confirm(
+        'Les montants saisis seront regroupés selon le premier jour de chaque ancienne période. Vérifiez la répartition. Les reports seront remis à zéro.',
+      )
+    ) {
+      selector.value = String(tracking.frequency)
+      return
+    }
+    tracking.frequency = frequency
+    tracking.rollover = []
+    tracking.periodActual = []
+    const after = groceryPeriods(state.month, 0, tracking.frequency, tracking.periodActual, tracking.rollover)
+    for (const r of before)
+      if (r.actual !== null) {
+        const i = after.findIndex((x) => x.end >= r.start)
+        tracking.periodActual[i] = (tracking.periodActual[i] ?? 0) + r.actual
+      }
+    paint()
+    update()
+  }
+  paint()
+  return (data: Pick<Basket, 'limit' | 'funding' | 'excluded' | 'third'>) => {
+    const summary = grocerySummary(state.month, { ...data, ...tracking }, monthTickets())
+    for (const [i, r] of summary.periods.entries()) {
+      const row = area.children[i]!
+      row.querySelector('.share')!.textContent = money(r.available)
+      const gap = row.querySelector<HTMLElement>('.gap')!
+      gap.textContent =
+        r.actual === null
+          ? 'À renseigner'
+          : r.difference < 0
+            ? 'Dépassement de ' + money(-r.difference)
+            : r.difference === 0
+              ? 'Budget atteint'
+              : (r.report ? 'Reporté · ' : 'Disponible · ') + money(r.difference)
+      gap.className = 'gap ' + (r.difference < 0 ? 'neg' : 'pos')
+      const note = row.querySelector<HTMLElement>('.periodNote')!
+      note.textContent = [
+        r.incoming ? 'Dont report · ' + money(r.incoming) : '',
+        r.scanned ? 'Tickets · ' + money(r.scanned) : '',
+        r.scanned > (tracking.periodActual[i] ?? Infinity) ? 'Total des tickets retenu' : '',
+      ]
+        .filter(Boolean)
+        .join(' · ')
+      const carry = row.querySelector<HTMLElement>('.carryFood')
+      if (carry) {
+        carry.hidden = !r.transferable
+        carry.querySelector('span')!.textContent =
+          'Reporter ' + money(r.difference) + ' sur la période suivante'
+      }
+    }
+    return { ...data, ...tracking, ...summary }
+  }
+}

@@ -45,6 +45,10 @@ function distance(a: string, b: string) {
   return (+b.slice(0, 4) - +a.slice(0, 4)) * 12 + (+b.slice(5) - +a.slice(5))
 }
 const isCard = (e: Entry) => e.kind === 'expense' && /american[ -]*express|\bamex\b/i.test(e.name)
+export function managedFood(db: Ledger, m: string, id?: string) {
+  const b = db.baskets?.[m]
+  return !!b?.linked && (id === undefined || id === b.id)
+}
 function rawItems(db: Ledger, m: string) {
   const found = new Map<string, Entry>()
   for (const e of db.entries) {
@@ -156,7 +160,7 @@ function carry(db: Ledger, from: string, onlyCard = false) {
   }
   for (const x of source) {
     if (onlyCard && !inBundle(x)) continue
-    if (x.autoLoan) {
+    if (x.autoLoan || (x.cat === 'Courses' && managedFood(db, to))) {
       result.protected++
       continue
     }
@@ -182,6 +186,7 @@ function carry(db: Ledger, from: string, onlyCard = false) {
     basket.excluded = []
     basket.spent = 0
     basket.periodActual = []
+    basket.rollover = false
     basket.linked = false
     for (const f of basket.funding || []) {
       f.collected = 0

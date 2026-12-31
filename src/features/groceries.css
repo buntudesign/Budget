@@ -138,3 +138,41 @@ dialog.shopping {
     padding: 10px;
   }
 }
+.foodPeriod {
+  margin: 10px 0;
+  padding: 12px;
+  background: white;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+}
+.foodPeriod .fields {
+  align-items: center;
+  margin-top: 8px;
+}
+.foodPeriod .gap {
+  font-weight: 600;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.foodPeriod .carryFood {
+  margin: 8px 0 0;
+  font-size: 13px;
+}
+.foodPeriod [hidden] {
+  display: none;
+}
+.foodPeriod .periodNote {
+  display: block;
+  margin-top: 4px;
+}
+.foodBudget #foodStatus {
+  display: block;
+  margin: 8px 0;
+}
+.foodBudget .primary {
+  width: 100%;
+  margin: 12px 0;
+}
+.foodBudget #fundSummary {
+  overflow-wrap: anywhere;
+}

@@ -7,6 +7,7 @@ import {
   mealCard,
   oneMonth,
   partsTotal,
+  managedFood,
   rawItems,
   revise,
   shift,
@@ -32,7 +33,12 @@ function compose(card: Entry) {
       (e) =>
         !isCard(e) &&
         (e.kind === 'detail' ||
-          (e.kind === 'expense' && e.actual == null && !e.prepay && !e.autoLoan && !e.allocation)),
+          (e.kind === 'expense' &&
+            !managedFood(state.data, state.month, e.id) &&
+            e.actual == null &&
+            !e.prepay &&
+            !e.autoLoan &&
+            !e.allocation)),
     )
     .sort((a, b) => weight(a) - weight(b))
   const index = state.rows.findIndex((row) => row.id === card.id)

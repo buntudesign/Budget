@@ -4,7 +4,7 @@ import { state } from '../core/state.js'
 import { $, btn, esc, icon, kpis } from '../ui/components.js'
 import { label, money } from '../core/format.js'
 import { edit, list } from './journal.js'
-import { grocerySpent } from '../domain/receipts.js'
+import { grocerySummary } from '../domain/grocery-periods.js'
 import { monthTickets } from './groceries.js'
 import { debtStatus } from '../domain/loans.js'
 import { scenarioYear } from '../domain/scenarios.js'
@@ -31,7 +31,7 @@ function specialist(t: Summary) {
   const specific: Record<number, string> = {
     0: btn('lunch', 'Cartes déjeuner', 'CreditCard', 'soft'),
     2:
-      btn('basket', 'Préparer mes courses', 'ShoppingCart', 'primary') +
+      btn('basket', 'Mon enveloppe et mes courses', 'ShoppingCart', 'primary') +
       btn('tickets', 'Tickets', 'ReceiptText', 'soft'),
     3:
       btn('loans', 'Échéanciers et emprunts', 'Wallet', 'primary') +
@@ -76,9 +76,15 @@ function specialist(t: Summary) {
 
   let extra = ''
   if (id === 2) {
-    const b = state.data.baskets?.[state.month],
-      spent = grocerySpent(monthTickets(), b)
-    extra = `<p>Enveloppe · ${money(b?.limit ?? group.plan)} &nbsp; · &nbsp; Encore disponible <b>${money((b?.limit ?? group.plan) - spent)}</b></p>`
+    const b = state.data.baskets?.[state.month]
+    const summary = b && (b.linked || !group.count) ? grocerySummary(state.month, b, monthTickets()) : null
+    const limit = summary ? b!.limit : group.plan
+    const spent = summary?.spent ?? group.actual
+    const remain = limit - spent
+    extra = `<div class="foodBudget sp"><div class="pair"><b>Enveloppe · ${money(limit)}</b>${btn('basket', 'Modifier', 'Pencil', 'link')}</div>
+      <p>Dépensé · ${money(spent)}<br><strong class="${remain < 0 ? 'neg' : 'pos'}">${remain < 0 ? 'Hors budget' : 'Disponible'} · ${money(Math.abs(remain))}</strong></p>
+      ${b?.linked ? ' <small>Montants gérés dans Courses. Le réel remplace le prévu dans le budget.</small>' : b ? '<small>Panier séparé du budget. Pour le lier, choisissez « Appliquer au budget ».</small>' : '<small>Ajoutez une ligne pour saisir une estimation manuellement ou utilisez l’enveloppe.</small>'}
+      ${summary ? `<details><summary>Répartition du mois</summary>${summary.periods.map((r) => `<p>Du ${r.start} au ${r.end} · ${r.actual === null ? '—' : money(r.actual)} sur ${money(r.available)} <strong class="${r.difference < 0 ? 'neg' : 'pos'}">${r.actual === null ? '' : (r.difference < 0 ? 'Dépassement ' : r.report ? 'Report ' : 'Reste ') + money(Math.abs(r.difference))}</strong></p>`).join('')}</details>` : ''}</div>`
   }
   if (id === 3)
     extra =
@@ -101,7 +107,7 @@ function specialist(t: Summary) {
    ['Réel', group.actual],
    ['Retenu', group.value],
  ])}${explain}
- <div class="toolSet">${specific[id] || ''}${id !== 12 ? btn('sectionAdd', 'Ajouter une ligne', 'Plus', specific[id] ? 'soft' : 'primary') : ''}${id === 8 ? btn('amex', 'Rattacher à Amex', 'CreditCard', 'soft') : ''}</div>${extra}
+ <div class="toolSet">${specific[id] || ''}${id !== 12 && !(id === 2 && state.data.baskets?.[state.month]?.linked) ? btn('sectionAdd', 'Ajouter une ligne', 'Plus', specific[id] ? 'soft' : 'primary') : ''}${id === 8 ? btn('amex', 'Rattacher à Amex', 'CreditCard', 'soft') : ''}</div>${extra}
  ${independent.length ? display(independent) : '<p class="small">Aucune opération directe ce mois-ci.</p>'}
  ${paid.length ? `<h3>Inclus dans Amex · ${money(paid.reduce((s, x) => s + x.value, 0))}</h3>${display(paid)}` : ''}
  ${id === 12 && cardLines.length ? `<h3>Détail du prélèvement</h3>${display(cardLines)}` : ''}

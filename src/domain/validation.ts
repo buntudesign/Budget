@@ -1,5 +1,6 @@
 import type { Budget } from './model.js'
-import { monthOK } from './budget.js'
+import { monthOK, rawItems } from './budget.js'
+import { grocerySummary } from './grocery-periods.js'
 import { amortize } from './loans.js'
 
 function validate(d: Budget): Budget {
@@ -68,6 +69,34 @@ function validate(d: Budget): Budget {
       !b.excluded.every(name)
     )
       throw Error('Panier invalide')
+    if (b.frequency !== undefined || b.linked || b.periodActual || b.rollover != null) {
+      const actuals = b.periodActual ?? [],
+        carry = b.rollover ?? false
+      if (
+        !['weekly', 'twice', 'three', 'monthly'].includes(b.frequency ?? 'monthly') ||
+        !Array.isArray(actuals) ||
+        actuals.length > 5 ||
+        !actuals.every((v) => v === null || money(v)) ||
+        (typeof carry !== 'boolean' &&
+          (!Array.isArray(carry) || carry.length > 5 || !carry.every((v) => typeof v === 'boolean'))) ||
+        (b.linked != null && typeof b.linked !== 'boolean')
+      )
+        throw Error('Périodes de courses invalides')
+      const summary = grocerySummary(month, b, d.receipts ?? [])
+      if (actuals.length > summary.periods.length) throw Error('Période hors du mois')
+      if (b.linked) {
+        const line = rawItems(d, month).find((e) => e.id === b.id)
+        if (
+          !line ||
+          line.kind !== 'expense' ||
+          line.cat !== 'Courses' ||
+          line.plan !== summary.plan ||
+          line.actual !== summary.actual ||
+          d.cards?.[month]?.ids.includes(b.id)
+        )
+          throw Error('Modifiez cette dépense depuis le module Courses.')
+      }
+    }
     for (const a of b.items)
       if (!name(a.name) || !money(a.p) || !money(a.q) || a.q > 9999 || typeof a.selected !== 'boolean')
         throw Error('Article du panier invalide')
