@@ -13,7 +13,8 @@ import { $, btn, esc, icon, kpis } from '../ui/components.js'
 import { label, money } from '../core/format.js'
 import { edit, list } from './journal.js'
 import { grocerySummary } from '../domain/grocery-periods.js'
-import { monthTickets } from './groceries.js'
+import { ticketSum } from '../domain/receipts.js'
+import { monthTickets, receiptLines } from './groceries.js'
 import { debtStatus } from '../domain/loans.js'
 import { scenarioYear } from '../domain/scenarios.js'
 import { accountSummary, items } from '../domain/budget.js'
@@ -21,9 +22,10 @@ import { reserveAt } from '../domain/projects.js'
 
 function budgetTable(t: Summary) {
   const groups = cashGroups(t.rows)
+  const tickets = monthTickets()
   const hidden = groups.filter((g) => state.data.hidden?.includes(g.id) && g.members.length)
   const row = (g: ReturnType<typeof cashGroups>[number]) =>
-    `<button class="budgetRow ${state.expert ? 'detailed' : ''}" data-do="section:${g.id}"><span>${icon(sectionIcon(g.id))}<span>${sectionName(g.id)}<small>${g.id === 13 ? 'Hors total · ' : ''}${g.count} opération${g.count > 1 ? 's' : ''}${g.members.some((x) => x.included) ? ' · hors achats à débit différé' : ''}</small></span></span>${state.expert ? `<span>${money(g.plan)}</span><span>${money(g.actual)}</span>` : ''}<strong>${money(g.value)}</strong>${icon('ChevronRight', 15)}</button>`
+    `<button class="budgetRow ${state.expert ? 'detailed' : ''}" data-do="section:${g.id}"><span>${icon(sectionIcon(g.id))}<span>${sectionName(g.id)}<small>${g.id === 2 && tickets.length ? tickets.length + ' ticket(s) · ' : ''}${g.id === 13 ? 'Hors total · ' : ''}${g.count} opération${g.count > 1 ? 's' : ''}${g.members.some((x) => x.included) ? ' · hors achats à débit différé' : ''}</small></span></span>${state.expert ? `<span>${money(g.plan)}</span><span>${money(g.actual)}</span>` : ''}<strong>${money(g.value)}</strong>${icon('ChevronRight', 15)}</button>`
   return `<section class="card">${kpis([
     ['Revenus', t.income],
     ['Sorties', t.expense],
@@ -94,13 +96,27 @@ function specialist(t: Summary) {
 
   let extra = ''
   if (id === 2) {
+    const tickets = monthTickets()
     const b = state.data.baskets?.[state.month]
-    const summary = b && (b.linked || !group.count) ? grocerySummary(state.month, b, monthTickets()) : null
+    const summary = b && (b.linked || !group.count) ? grocerySummary(state.month, b, tickets) : null
     const limit = summary ? b!.limit : group.plan
     const spent = summary?.spent ?? group.actual
     const remain = limit - spent
-    extra = `<div class="foodBudget sp"><div class="pair"><b>Enveloppe · ${money(limit)}</b>${btn('basket', 'Modifier', 'Pencil', 'link')}</div>
-      <p>Dépensé · ${money(spent)}<br><strong class="${remain < 0 ? 'neg' : 'pos'}">${remain < 0 ? 'Hors budget' : 'Disponible'} · ${money(Math.abs(remain))}</strong></p>
+    extra = `${
+      tickets.length
+        ? `<div class="tip"><div class="pair"><b>Tickets du mois (${tickets.length})</b><strong>${money(tickets.reduce((s, t) => s + ticketSum(t.rows), 0))}</strong></div>
+ ${tickets
+   .slice()
+   .sort((a, b) => b.date.localeCompare(a.date))
+   .map(
+     (t) =>
+       `<details><summary>${esc(t.store)} · ${t.date.split('-').reverse().join('/')} · ${money(ticketSum(t.rows))}</summary>${receiptLines(t.rows)}</details>`,
+   )
+   .join('')}
+ <small>${b?.linked ? 'Le suivi de l’enveloppe tient compte des tickets sélectionnés.' : 'Total des tickets, affiché séparément. Seuls les paiements saisis au journal sont comptés dans le budget.'}</small></div>`
+        : ''
+    }<div class="foodBudget sp"><div class="pair"><b>Enveloppe · ${money(limit)}</b>${btn('basket', 'Modifier', 'Pencil', 'link')}</div>
+      <p>${tickets.length && !b?.linked ? 'Dépenses au budget' : 'Dépensé'} · ${money(spent)}<br><strong class="${remain < 0 ? 'neg' : 'pos'}">${remain < 0 ? 'Hors budget' : 'Disponible'} · ${money(Math.abs(remain))}</strong></p>
       ${b?.linked ? ' <small>Montants gérés dans Courses. Le réel remplace le prévu dans le budget.</small>' : b ? '<small>Panier séparé du budget. Pour le lier, choisissez « Appliquer au budget ».</small>' : '<small>Ajoutez une ligne pour saisir une estimation manuellement ou utilisez l’enveloppe.</small>'}
       ${summary ? `<details><summary>Répartition du mois</summary>${summary.periods.map((r) => `<p>Du ${r.start} au ${r.end} · ${r.actual === null ? '—' : money(r.actual)} sur ${money(r.available)} <strong class="${r.difference < 0 ? 'neg' : 'pos'}">${r.actual === null ? '' : (r.difference < 0 ? 'Dépassement ' : r.report ? 'Report ' : 'Reste ') + money(Math.abs(r.difference))}</strong></p>`).join('')}</details>` : ''}</div>`
   }
@@ -121,7 +137,7 @@ function specialist(t: Summary) {
  ])}${explain}
  <div class="toolSet">${specific[id] || ''}${id !== 12 && !(id === 2 && state.data.baskets?.[state.month]?.linked) ? btn('sectionAdd', 'Ajouter une ligne', 'Plus', specific[id] ? 'soft' : 'primary') : ''}${id === 8 ? btn('amex', 'Rattacher au débit différé', 'CreditCard', 'soft') : ''}</div>${extra}
  ${id === 2 && state.data.baskets?.[state.month]?.linked ? '' : suggestions.map((s, i) => (s.section === id && state.data.starters?.includes(s.name) && !all.some((e) => id === 12 || e.name.toLowerCase() === s.name.toLowerCase()) ? btn('starter:' + i, s.name, 'Plus', 'link') : '')).join('')}
- ${independent.length ? display(independent) : '<p class="small">Aucune opération directe ce mois-ci.</p>'}
+ ${independent.length ? display(independent) : id === 2 && monthTickets().length ? '' : '<p class="small">Aucune opération directe ce mois-ci.</p>'}
  ${paid.length ? `<h3>Inclus dans le débit différé · ${money(paid.reduce((s, x) => s + x.value, 0))}</h3>${display(paid)}` : ''}
  ${id === 12 && cardLines.length ? `<h3>Détail du prélèvement</h3>${display(cardLines)}` : ''}
  ${details.length ? `<details><summary>Détails hors total (${details.length})</summary>${display(details)}</details>` : ''}

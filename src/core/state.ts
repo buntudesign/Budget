@@ -40,7 +40,7 @@ const state: AppState = {
   trial: null,
 }
 state.month = state.data.month
-const version = 'V16.1'
+const version = 'V16.2'
 try {
   state.expert = localStorage.getItem('map-migration-view') === 'expert'
 } catch {}

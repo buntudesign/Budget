@@ -868,3 +868,29 @@ test('Comptes distincts, soldes négatifs, virement interne, opérations non aff
   assert.throws(() => validate({ ...db, accounts: [db.accounts[0], { name: 'a', openings: {} }] }))
   assert.throws(() => validate({ ...db, accounts: [{ name: 'A', openings: { bad: 12 } }] }))
 })
+test('Tickets · mois de l’achat, détail visible sans paiement ni enveloppe', () => {
+  const { specialist } = require('./.test/src/features/tables.js')
+  state.month = '2032-05'
+  state.section = 2
+  state.data = fresh()
+  const receipt = {
+    date: '2032-05-07',
+    store: 'Test & Co',
+    ref: 'r',
+    docId: 'x',
+    rows: [['POMMES', 2, 170, 0]],
+  }
+  state.data.receipts = [receipt, { ...receipt, date: '2032-04-30', store: 'Autre mois', docId: 'y' }]
+  const t = totals(state.data, state.month)
+  const html = specialist(t)
+  assert.match(html, /Tickets du mois \(1\)/)
+  assert.match(html, /Test &amp; Co/)
+  assert.match(html, /POMMES/)
+  assert.match(html, /3,40/)
+  assert.doesNotMatch(html, /Autre mois/)
+  assert.equal(t.expense, 0)
+})
+test('Ticket de magasin avec net à payer et facture avec total TTC', () => {
+  assert.equal(detectType('AUCHAN\nTOMATES 1,70\nNET A PAYER 1,70'), kinds[1])
+  assert.equal(detectType('Facture\nCARREFOUR\nPRODUIT 1,70\nTOTAL TTC 1,70'), kinds[3])
+})

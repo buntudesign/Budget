@@ -1,3 +1,4 @@
+import { go } from '../ui/navigation.js'
 import type { Entry } from '../domain/budget.js'
 import type { Receipt, Article, Funding, Basket } from '../domain/model.js'
 import { state } from '../core/state.js'
@@ -10,11 +11,19 @@ import { change } from '../ui/changes.js'
 import { monthLine } from '../core/transactions.js'
 
 const shortDate = (d: string) => d.split('-').reverse().join('/')
-function ticketBook() {
+export function showTicket(ticket: Receipt) {
+  state.section = 2
+  go(6, { date: ticket.date.slice(0, 7) })
+  ticketBook(ticket)
+}
+function ticketBook(focus?: Receipt) {
   const list = [...(state.data.receipts || [])].reverse().sort((a, b) => b.date.localeCompare(a.date))
   modal(
-    'Mes tickets',
-    `${btn('basket', 'Panier', 'ShoppingCart', 'soft')} <p>${list.length} ticket(s) · ${money(list.reduce((s, t) => s + ticketSum(t.rows), 0))}</p>${list.map((t, i) => `<details><summary>${shortDate(t.date)} · ${esc(t.store)} · <b>${money(ticketSum(t.rows))}</b></summary><p>N° ${esc(t.ref)} · ${t.rows.length} lignes · ${t.rows.reduce((s, r) => s + receiptQuantity(r)[1], 0)} articles</p><button class="soft" type="button" data-reuse="${i}">Reprendre ces quantités</button>${receiptLines(t.rows)}</details>`).join('')}`,
+    focus ? 'Ticket dans Courses · ' + label(state.month) : 'Mes tickets',
+    `${focus ? btn('section:2', 'Voir les courses du mois', 'ShoppingCart', 'soft') + btn('tickets', 'Tous les tickets', '', 'link') : btn('basket', 'Panier', 'ShoppingCart', 'soft') + `<p>Tous les mois · ${list.length} ticket(s) · ${money(list.reduce((s, t) => s + ticketSum(t.rows), 0))}</p>`}
+    ${!list.length ? '<p>Après la lecture, choisissez « Valider dans Courses » pour retrouver vos articles ici.</p>' : ''}
+    ${!state.trial && !focus ? btn('docs', 'Mes documents', 'FileText', 'link') : ''}
+    ${list.map((t, i) => (focus && focus !== t ? '' : `<details ${focus ? 'open' : ''}><summary>${shortDate(t.date)} · ${esc(t.store)} · <b>${money(ticketSum(t.rows))}</b></summary><p>N° ${esc(t.ref)} · ${t.rows.length} lignes · ${t.rows.reduce((s, r) => s + receiptQuantity(r)[1], 0)} articles</p><button class="soft" type="button" data-reuse="${i}">Reprendre ces quantités</button>${receiptLines(t.rows)}</details>`)).join('')}`,
   )
   for (const button of dialog.querySelectorAll<HTMLButtonElement>('[data-reuse]'))
     button.onclick = () => basket(null, list[+button.dataset.reuse!])
@@ -350,7 +359,7 @@ function fundingEditor(old: Basket | undefined, update: () => void) {
   }
 }
 
-function receiptLines(rows: Article[]) {
+export function receiptLines(rows: Article[]) {
   return rows
     .map(receiptQuantity)
     .map(

@@ -35,7 +35,7 @@ import { documentText, workbook, isExcel } from './readers.js'
 import { grocerySummary } from '../domain/grocery-periods.js'
 import { ticketSum } from '../domain/receipts.js'
 import { change } from '../ui/changes.js'
-import { ticketBook } from './groceries.js'
+import { showTicket } from './groceries.js'
 import { compose } from './cards.js'
 import { go, goMonth, openSection } from '../ui/navigation.js'
 
@@ -49,6 +49,7 @@ function papers(reviewLoan?: LoanReview, cardMode = false) {
  <small>Excel (.xlsx, .xls), photo, PDF, CSV ou texte · 20 Mo par fichier</small>
  <input id="papers" type="file" multiple accept=".xlsx,.xls,.pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,.avif,.bmp,.txt,.csv,.tsv"></label>
  <div id="selection"></div><button id="submitDocs" class="primary" type="button" disabled>Importer et extraire</button><p class="small">Lecture sur cet appareil. Vérifiez les résultats avant de les intégrer au budget.</p>
+ ${!reviewLoan && !cardMode && state.data.receipts?.length ? btn('tickets', 'Tous mes tickets (' + state.data.receipts.length + ')', 'ReceiptText', 'link') : ''}
  <p role="status" id="feedback"></p><div id="library"></div>`,
   )
   const input = $('#papers'),
@@ -108,21 +109,31 @@ function papers(reviewLoan?: LoanReview, cardMode = false) {
           feedback.textContent = 'Impossible de lire ce document.'
         }
       }
-      const integrated =
-        state.data.receipts?.some((t) => t.docId === item.id) ||
-        state.data.entries.some((e) => e.docId === item.id)
+      const ticket = state.data.receipts?.find((t) => t.docId === item.id)
+      const integrated = state.data.entries.some((e) => e.docId === item.id)
       if (isExcel(item.ext) && !reviewLoan) {
         const used = new Set(
           state.data.entries.map((e) => e.docId).filter((id) => id?.startsWith(item.id + ':sheet:')),
         )
         if (used.size) el.querySelector('small')!.textContent += ' · Feuilles intégrées · ' + used.size
       }
-      if (integrated && !reviewLoan) {
+      if (ticket && !reviewLoan) {
+        el.querySelector('small')!.textContent =
+          'Dans Courses · ' + label(ticket.date.slice(0, 7)) + ' · ' + money(ticketSum(ticket.rows))
+        record.textContent = 'Voir dans Courses'
+        record.className = 'primary'
+        record.onclick = () => showTicket(ticket)
+      } else if (integrated && !reviewLoan) {
         record.disabled = true
         record.textContent = 'Intégré'
-      } else
+      } else {
+        if (!reviewLoan && !cardMode && !isExcel(item.ext)) {
+          el.querySelector('small')!.textContent += ' · Original seul, sans intégration'
+          record.textContent = 'Extraire et vérifier'
+        }
         record.onclick = () =>
           readQueue([cardMode ? { ...item, type: kinds[5], month: period.value } : item], reviewLoan)
+      }
       remove.onclick = async () => {
         if (!confirm('Supprimer la copie de « ' + item.name + ' » de MAP ?')) return
         try {
@@ -292,16 +303,16 @@ function reviewDocument(
   ${
     receipt
       ? `<div class="fields">${field('shop', 'Magasin', store, 'required maxlength="80"')}${field('purchase', 'Date', date, 'type="date" required')}</div>
-  <p class="small">Courses · Vérifiez les quantités, les prix unitaires et les remises par ligne.</p>
+  <p class="small" id="destination"></p>
   <div class="scanLine"><b>Article</b><b>Qté</b><b>Prix €</b><b>Remise €</b><b></b></div>`
       : `<p class="small">${bank ? 'Journal · Les montants sans signe sont à vérifier. Cochez uniquement les opérations à intégrer.' : 'Vérifiez la date, le montant et la catégorie. Choisissez une ligne prévue si elle existe déjà.'}</p>`
   }
   ${!lines.length ? '<p class="neg">Aucune ligne exploitable détectée. Vérifiez le texte ou ajoutez une ligne.</p>' : ''}
   <div id="docLines"></div>
   <button type="button" class="soft" id="extraLine">+ ${receipt ? 'Article' : 'Opération'}</button>
-  ${receipt ? `<label class="includePay"><input type="checkbox" name="charge">Ajouter aussi le paiement au journal</label><small>Laissez décoché si le paiement figure déjà dans les dépenses ou sur un relevé.</small>` : ''}
+  ${receipt ? `<label class="includePay"><input type="checkbox" name="charge">Ajouter aussi le paiement au journal</label><small>Décoché, seuls les articles sont enregistrés dans Courses. Cochez si le paiement manque au budget.</small>` : ''}
   <div class="reviewBar">${receipt ? '<p id="ticketSum"></p>' : ''}<p id="reviewMessage"  role="alert" class="neg"></p>
-  <div class="actions"><button type="button" id="skipDoc">Document seul</button><button class="primary" id="acceptDoc">${receipt ? 'Valider dans Courses' : 'Valider dans le journal'}</button></div></div></form>`,
+  <div class="actions"><button type="button" id="skipDoc">${receipt ? 'Valider plus tard' : 'Document seul'}</button><button class="primary" id="acceptDoc">${receipt ? 'Valider dans Courses' : 'Valider dans le journal'}</button></div></div></form>`,
     )
     const form = $('#review'),
       list = $('#docLines'),
@@ -401,7 +412,14 @@ function reviewDocument(
       const info = check.closest('label')!.nextElementSibling!
       const normal = info.textContent
       const refresh = () => {
-        check.disabled = managedFood(state.data, purchase.value.slice(0, 7))
+        const target = purchase.value.slice(0, 7)
+        $('#destination').textContent = monthOK(target)
+          ? 'Après validation · Alimentation et courses → Tickets · ' +
+            label(target) +
+            '. Vérifiez la date et les articles.' +
+            (state.data.hidden?.includes(2) ? ' Le poste Courses sera réaffiché.' : '')
+          : 'Vérifiez la date du ticket.'
+        check.disabled = managedFood(state.data, target)
         if (check.disabled) check.checked = false
         info.textContent = check.disabled
           ? 'Le module Courses intègre ce ticket dans son total sans ajouter de deuxième dépense.'
@@ -469,6 +487,7 @@ function reviewDocument(
           )
         ) {
           message.textContent = 'Ce ticket figure déjà dans Courses.'
+          message.insertAdjacentHTML('beforeend', btn('tickets', 'Voir mes tickets', 'ReceiptText', 'link'))
           return
         }
         if (
@@ -550,6 +569,7 @@ function reviewDocument(
           (d) => {
             if (ticket) {
               ;(d.receipts ??= []).push(ticket)
+              if (d.hidden?.includes(2)) d.hidden = d.hidden.filter((id) => id !== 2)
               const month = ticket.date.slice(0, 7),
                 basket = d.baskets?.[month]
               if (basket?.linked) {
@@ -591,7 +611,7 @@ function reviewDocument(
         )
         if (state.data !== before) {
           if (!done(true)) {
-            if (ticket) ticketBook()
+            if (ticket) showTicket(ticket)
             else {
               go(1, { date: ops[0]!.date.slice(0, 7) })
             }

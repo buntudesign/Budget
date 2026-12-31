@@ -40,6 +40,15 @@ function detectType(txt: string) {
     )
   )
     return kinds[5]
+  if (
+    !/facture|bulletin|releve bancaire/.test(t) &&
+    /\b(caisse|selfscan|ticket|auchan|carrefour|aldi|lidl|leclerc|intermarche|monoprix|super u|picard)\b/.test(
+      t,
+    ) &&
+    /^(total|net a payer|montant ttc)\b/m.test(t) &&
+    readReceipt(txt).rows.length
+  )
+    return kinds[1]
   if (/ticket de caisse|selfscan|caisse.*ticket|article[;\t]/.test(t)) return kinds[1]
   if (
     /bulletin (de )?(paie|salaire)|net (a payer|paye|verse)|prelevement a la source/.test(t) &&
