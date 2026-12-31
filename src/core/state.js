@@ -21,7 +21,7 @@ const state = {
   trial: null,
 }
 state.month = state.data.month
-const version = 'V15'
+const version = 'V15.1'
 try {
   state.expert = localStorage.getItem('map-view') === 'expert'
 } catch {}

@@ -29,7 +29,7 @@ function drawPage() {
   $('header').innerHTML =
     `<div class="bar"><div class="row">${btn('menu', '', 'Menu', 'soft', 'Menu')}<div class="brand"><img src="icon-192.png" alt=""><strong>MAP<small>by Buntu</small></strong></div></div><nav>${navBar()}</nav><div class="row">${state.trial ? '' : btn('docs', '<span>Documents</span>', 'FileText', 'soft', 'Documents')}${state.trial ? '' : btn('settings', '', 'Settings2', 'soft', 'Données et réglages')}</div></div>`
   $('main').innerHTML =
-    `${modeStrip(t)}<div class="pair title"><h1>${state.page === 6 ? sectionName(state.section) : routes[state.page].title}</h1><div class="tools">${datebar()}${state.page < 4 || state.page === 5 ? btn(state.page === 3 ? 'goal' : 'add', state.page === 3 ? 'Projet' : 'Ajouter', 'Plus', 'primary') : ''}</div></div>${state.blank && !state.trial ? `<div class="pair tip" style="margin-bottom:18px"><span><b>Version vide</b> · Essai temporaire</span>${btn('docs', 'Importer', 'Upload', 'soft')}</div>` : ''}${state.data.demo ? `<div class="pair tip" style="margin-bottom:18px"><span>Données fictives</span>${btn('settings', 'Importer ou démarrer', 'ArrowRight', 'link')}</div>` : ''}${routes[state.page].view(t)}`
+    `${modeStrip(t)}${sourceWarning()}<div class="pair title"><h1>${state.page === 6 ? sectionName(state.section) : routes[state.page].title}</h1><div class="tools">${datebar()}${state.page < 4 || state.page === 5 ? btn(state.page === 3 ? 'goal' : 'add', state.page === 3 ? 'Projet' : 'Ajouter', 'Plus', 'primary') : ''}</div></div>${state.blank && !state.trial ? `<div class="pair tip" style="margin-bottom:18px"><span><b>Version vide</b> · Essai temporaire</span>${btn('docs', 'Importer', 'Upload', 'soft')}</div>` : ''}${state.data.demo ? `<div class="pair tip" style="margin-bottom:18px"><span>Données fictives</span>${btn('settings', 'Importer ou démarrer', 'ArrowRight', 'link')}</div>` : ''}${routes[state.page].view(t)}`
   $('#month').onchange = (e) => goMonth(e.target.value)
   $('#month').onclick = (e) => {
     try {
@@ -101,6 +101,13 @@ function menu() {
   )
   dialog.className = 'drawer'
 }
+function sourceWarning() {
+  if (!state.vaultKey || state.trial || state.previous !== null) return ''
+  return `<aside class="tip" role="status"><b>Budget initial ouvert</b>
+    <p>Aucune sauvegarde locale trouvée ici. Si tes modifications manquent, vérifie la source avant de saisir des opérations.</p>
+    ${btn('settings', 'Vérifier mes données', 'History', 'link')}</aside>`
+}
+
 function modeStrip(t) {
   const normal = btn('menu', viewName() + ' · ' + version, 'SlidersHorizontal', 'modeBadge', 'Changer de vue')
   if (!state.trial)

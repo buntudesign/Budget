@@ -481,3 +481,35 @@ test('Relecture chiffrée, ticket déjà géré et conflit entre deux fenêtres'
     global.localStorage = previousStorage
   }
 })
+
+test('Le diagnostic distingue la copie initiale et le budget local sans aucune écriture', async () => {
+  const { budgetSource, loadBudget, seal } = require('./src/core/storage.js')
+  const original = { localStorage: global.localStorage, fetch: global.fetch }
+  const k = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt'])
+  const initial = fresh()
+  const changed = { ...initial, log: [{ date: new Date().toISOString(), text: 'Modification test' }] }
+  const seed = await seal(k, initial)
+  const saved = await seal(k, changed)
+  let current = null, writes = 0, requests = 0
+  global.localStorage = { getItem: () => current, setItem: () => writes++ }
+  global.fetch = async () => {
+    requests++
+    return { ok: true, text: async () => seed }
+  }
+  try {
+    assert.deepEqual((await loadBudget(k)).db, initial)
+    assert.equal(budgetSource(), 'initial')
+    current = saved
+    assert.equal(budgetSource(), 'changed')
+    assert.deepEqual((await loadBudget(k)).db, changed)
+    assert.equal(budgetSource(), 'local')
+    current = 'illisible'
+    await assert.rejects(loadBudget(k))
+    assert.equal(requests, 1)
+    assert.equal(writes, 0)
+    state.blank = true
+    assert.equal(budgetSource(), 'temporary')
+  } finally {
+    Object.assign(global, original)
+  }
+})

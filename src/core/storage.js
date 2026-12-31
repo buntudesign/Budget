@@ -115,6 +115,18 @@ async function initialBudget(k) {
   if (!res.ok) throw Error('Budget indisponible')
   return unseal(k, await res.text())
 }
+// A check must never create a new local copy or silently switch sources.
+function budgetSource() {
+  if (state.blank) return 'temporary'
+  try {
+    const current = localStorage.getItem(key)
+    if (current !== state.previous) return 'changed'
+    return current === null ? 'initial' : 'local'
+  } catch {
+    return 'unavailable'
+  }
+}
+
 async function loadBudget(k) {
   const saved = localStorage.getItem(key)
   const db = saved === null ? await initialBudget(k) : await unseal(k, saved)
@@ -136,6 +148,7 @@ async function loadBudget(k) {
 
 export {
   addPaper,
+  budgetSource,
   formats,
   hasTemporaryChanges,
   loadBudget,

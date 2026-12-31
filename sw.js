@@ -1,4 +1,4 @@
-const version = '15'
+const version = '15.1'
 const prefix = 'clair-' + self.registration.scope + '-',
   cacheName = prefix + 'v' + version
 const files = [
