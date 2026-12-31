@@ -15,11 +15,23 @@ import {
   types,
 } from '../ui/components.js'
 import { state } from '../core/state.js'
-import { classify, detectType, kinds, operations, readDate, readReceipt } from '../domain/documents.js'
+import {
+  excelColumns,
+  excelOperations,
+  excelDate,
+  excelFields,
+  type Columns,
+  classify,
+  detectType,
+  kinds,
+  operations,
+  readDate,
+  readReceipt,
+} from '../domain/documents.js'
 import { addPaper, formats, protect, recover, storePaper } from '../core/storage.js'
 import { cents, euros, label, money, uid } from '../core/format.js'
 import { monthOK, rawItems } from '../domain/budget.js'
-import { documentText } from './readers.js'
+import { documentText, workbook, isExcel } from './readers.js'
 import { ticketSum } from '../domain/receipts.js'
 import { change } from '../ui/changes.js'
 import { ticketBook } from './groceries.js'
@@ -32,8 +44,8 @@ function papers(reviewLoan?: LoanReview) {
     `<p class="small">${state.blank ? 'Essai sans clé. Utilisez des fichiers fictifs. Tout disparaît au rechargement.' : 'Documents chiffrés dans ce navigateur uniquement. Gardez les originaux, ils ne figurent pas dans la sauvegarde JSON.'}</p>
  <div class="fields sp">${select('doctype', 'Document', reviewLoan ? options(['Relevé ou échéancier de prêt'], 'Relevé ou échéancier de prêt') : options(['Automatique', ...kinds], 'Automatique'))}${field('period', 'Mois', state.month, 'type="month" min="1900-01" max="2199-12" required')}</div>
  <label class="pick">${icon('Upload', 26)}${reviewLoan ? 'Choisir un relevé ou un tableau d’amortissement' : 'Choisir des fichiers'}
- <small>Photo, PDF, CSV ou texte · 20 Mo par fichier</small>
- <input id="papers" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,.avif,.bmp,.txt,.csv,.tsv"></label>
+ <small>Excel (.xlsx, .xls), photo, PDF, CSV ou texte · 20 Mo par fichier</small>
+ <input id="papers" type="file" multiple accept=".xlsx,.xls,.pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,.avif,.bmp,.txt,.csv,.tsv"></label>
  <div id="selection"></div><button id="submitDocs" class="primary" type="button" disabled>Importer et extraire</button><p class="small">Lecture sur cet appareil. Vérifiez les résultats avant de les intégrer au budget.</p>
  <p role="status" id="feedback"></p><div id="library"></div>`,
   )
@@ -84,6 +96,8 @@ function papers(reviewLoan?: LoanReview) {
             pane.append(pre)
           } else if (item.ext === 'pdf')
             pane.innerHTML += `<iframe title="Document PDF" style="width:100%;height:44vh;border:0" src="${url}"></iframe>`
+          else if (isExcel(item.ext))
+            pane.innerHTML += '<p>Utilisez Extraire pour choisir une feuille et vérifier ses colonnes.</p>'
           else pane.innerHTML += `<img style="max-width:100%" alt="Aperçu du document" src="${url}">`
           view.disabled = true
           el.append(pane)
@@ -95,6 +109,12 @@ function papers(reviewLoan?: LoanReview) {
       const integrated =
         state.data.receipts?.some((t) => t.docId === item.id) ||
         state.data.entries.some((e) => e.docId === item.id)
+      if (isExcel(item.ext) && !reviewLoan) {
+        const used = new Set(
+          state.data.entries.map((e) => e.docId).filter((id) => id?.startsWith(item.id + ':sheet:')),
+        )
+        if (used.size) el.querySelector('small')!.textContent += ' · Feuilles intégrées · ' + used.size
+      }
       if (integrated && !reviewLoan) {
         record.disabled = true
         record.textContent = 'Intégré'
@@ -174,6 +194,12 @@ async function readQueue(queue: Paper[], reviewLoan?: LoanReview) {
     const box = await storePaper('get', item.id)
     if (!box) throw Error('Document absent')
     const file = new File([await recover(box.file)], item.name, { type: formats[item.ext] })
+    if (isExcel(item.ext)) {
+      status.textContent = 'Lecture du classeur Excel…'
+      const book = await workbook(file)
+      if (alive()) chooseSheet(item, book, done, reviewLoan)
+      return
+    }
     const text = await Promise.race([
       documentText(file, (msg) => (status.textContent = msg), alive),
       new Promise<never>((_, fail) => (timeout = setTimeout(() => fail(Error()), 180000))),
@@ -190,6 +216,14 @@ async function readQueue(queue: Paper[], reviewLoan?: LoanReview) {
     reviewDocument(item, text, done)
   } catch {
     if (!alive()) return
+    if (isExcel(item.ext)) {
+      modal(
+        'Excel illisible',
+        '<p>Vérifiez que le classeur est valide, sans mot de passe et enregistré au format .xlsx ou .xls.</p><button id="nextDoc">Continuer</button>',
+      )
+      $('#nextDoc').onclick = () => done()
+      return
+    }
     if (reviewLoan) return reviewLoan('')
     modal(
       'Lecture impossible',
@@ -202,15 +236,20 @@ async function readQueue(queue: Paper[], reviewLoan?: LoanReview) {
   }
 }
 
-function reviewDocument(item: Paper, text: string, done: (saved?: boolean) => boolean) {
-  let type = item.type === 'Automatique' ? detectType(text) : item.type
+function reviewDocument(
+  item: Paper,
+  text: string,
+  done: (saved?: boolean) => boolean,
+  excel?: { ops: Operation[]; skipped: number; docId: string; sheet: string; back: () => void },
+) {
+  let type = excel ? 'Excel' : item.type === 'Automatique' ? detectType(text) : item.type
   const month = item.month,
-    docId = item.id
+    docId = excel?.docId ?? item.id
   function draw() {
     const receipt = type === kinds[1],
       bank = type === kinds[2]
     const parsed = receipt ? readReceipt(text) : null
-    const lines = parsed ? parsed.rows : operations(text, type, month)
+    const lines = excel ? excel.ops : parsed ? parsed.rows : operations(text, type, month)
     const date = readDate(text, month) || month + '-01'
     const ref = text.match(/ticket\s*[:#n°]*\s*(\d{3,})/i)?.[1] || ''
     const shop =
@@ -223,8 +262,8 @@ function reviewDocument(item: Paper, text: string, done: (saved?: boolean) => bo
     modal(
       'Vérifier la lecture',
       `<p class="small" style="overflow-wrap:anywhere">${esc(item.name)} · original enregistré sur cet appareil</p>
-  ${select('reviewType', 'Type de document', options(kinds, type))}
-  <details><summary>Texte extrait</summary><pre class="sourceText">${esc(text) || 'Aucun texte reconnu'}</pre></details>
+  ${excel ? `<p>${esc(excel.sheet)} · ${lines.length} opération(s) · ${excel.skipped} ligne(s) ignorée(s) (totaux ou données invalides)</p><button id="backExcel" class="link">Revoir les colonnes</button>` : select('reviewType', 'Type de document', options(kinds, type))}
+  ${excel ? '' : `<details><summary>Texte extrait</summary><pre class="sourceText">${esc(text) || 'Aucun texte reconnu'}</pre></details>`}
   <form id="review">
   ${
     receipt
@@ -290,14 +329,22 @@ function reviewDocument(item: Paper, text: string, done: (saved?: boolean) => bo
           cat: 'Autres achats',
         }
         el.className = 'scanOp'
-        const status = type === kinds[0] || bank ? 'paid' : 'planned'
+        const status = excel
+          ? x.planned === false
+            ? 'paid'
+            : 'planned'
+          : type === kinds[0] || bank
+            ? 'paid'
+            : 'planned'
         const already = rawItems(state.data, x.date.slice(0, 7)).some(
-          (t) => t.actual === x.value && t.kind === x.kind,
+          (t) =>
+            t.kind === x.kind &&
+            (excel ? t.name === x.name && (t.actual ?? t.plan) === x.value : t.actual === x.value),
         )
-        el.innerHTML = `<label class="includePay"><input name="include" type="checkbox" ${already || x.unknown ? '' : 'checked'}>${already ? 'Même montant déjà payé · vérifier' : x.unknown ? 'Sens du paiement à vérifier' : 'Inclure cette opération'}</label>
-    <div class="fields">${field('name', 'Libellé', x.name, 'maxlength="180"', 'full')}${field('date', 'Date', x.date, 'type="date"')}${amount('amount', 'Montant', x.value, false)}
+        el.innerHTML = `<label class="includePay"><input name="include" type="checkbox" ${already || x.unknown ? '' : 'checked'}>${already ? 'Doublon possible · vérifier' : x.unknown ? 'Sens du paiement à vérifier' : 'Inclure cette opération'}</label>
+    <div class="fields">${field('name', 'Libellé', x.name, 'maxlength="180"', 'full')}${field('date', 'Date', x.date, 'type="date"')}${amount('amount', x.plan != null && !x.planned ? 'Montant réel' : 'Montant', x.value, false)}${x.plan != null && !x.planned ? amount('originalPlan', 'Montant prévu', x.plan) : ''}
     ${select('kind', 'Sens', (['expense', 'income', 'transfer'] as const).map((k) => opt(k, types[k], x.kind)).join(''))}
-    ${select('cat', 'Catégorie', options(categories(), x.cat))}${select('status', 'Statut', opt('planned', 'Prévu', status) + opt('paid', 'Réel', status), 'full')}<label class="full">Affectation<select name="link"></select></label></div>`
+    ${select('cat', 'Catégorie', options([...new Set([...categories(), x.cat])], x.cat))}${select('status', 'Statut', opt('planned', 'Prévu', status) + opt('paid', 'Réel', status), 'full')}<label class="full">Affectation<select name="link"></select></label></div>`
         const links = () => {
           const k = val(el, 'kind'),
             dt = val(el, 'date').slice(0, 7)
@@ -330,12 +377,14 @@ function reviewDocument(item: Paper, text: string, done: (saved?: boolean) => bo
       recalc()
       list.lastElementChild!.querySelector<HTMLInputElement>('input:not([type=checkbox])')!.focus()
     }
-    $('[name=reviewType]').onchange = (e) => {
-      type = (e.target as HTMLSelectElement).value
-      draw()
-    }
+    if (excel) $('#backExcel').onclick = excel.back
+    else
+      $('[name=reviewType]').onchange = (e) => {
+        type = (e.target as HTMLSelectElement).value
+        draw()
+      }
     const saveType = async () => {
-      if (item.type === type) return
+      if (excel || item.type === type) return
       const box = await storePaper('get', docId)
       if (!box) throw Error('Document absent')
       const { id, ...meta } = item
@@ -395,6 +444,7 @@ function reviewDocument(item: Paper, text: string, done: (saved?: boolean) => bo
           if (!el.querySelector<HTMLInputElement>('[name=include]')!.checked) continue
           const date = val(el, 'date'),
             value = cents(val(el, 'amount')),
+            plan = el.querySelector('[name=originalPlan]') ? cents(val(el, 'originalPlan')) : undefined,
             name = val(el, 'name'),
             kind =
               val(el, 'kind') === 'income'
@@ -404,7 +454,14 @@ function reviewDocument(item: Paper, text: string, done: (saved?: boolean) => bo
                   : 'expense',
             cat = val(el, 'cat'),
             link = val(el, 'link')
-          if (!name || !monthOK(date.slice(0, 7)) || !value || !Number.isSafeInteger(value) || value > 1e11) {
+          if (
+            !name ||
+            !monthOK(date.slice(0, 7)) ||
+            !val(el, 'amount') ||
+            (!value && !plan) ||
+            !Number.isSafeInteger(value) ||
+            value > 1e11
+          ) {
             message.textContent = 'Vérifiez les dates, les libellés et les montants.'
             return
           }
@@ -412,7 +469,8 @@ function reviewDocument(item: Paper, text: string, done: (saved?: boolean) => bo
             message.textContent = 'Deux paiements visent la même prévision.'
             return
           }
-          ops.push({ name, date, value, kind, cat, link, planned: val(el, 'status') === 'planned' })
+          const planned = val(el, 'status') === 'planned'
+          ops.push({ name, date, value: planned ? (plan ?? value) : value, plan, kind, cat, link, planned })
         }
         if (!ops.length) {
           message.textContent = 'Cochez au moins une opération à intégrer.'
@@ -454,7 +512,7 @@ function reviewDocument(item: Paper, text: string, done: (saved?: boolean) => bo
                 kind: o.kind,
                 cat: o.cat,
                 name: o.name,
-                plan: o.value,
+                plan: o.plan ?? o.value,
                 flex: false,
                 note: '',
               }
@@ -490,3 +548,149 @@ function reviewDocument(item: Paper, text: string, done: (saved?: boolean) => bo
 }
 
 export { papers }
+
+function chooseSheet(
+  item: Paper,
+  book: Awaited<ReturnType<typeof workbook>>,
+  done: (saved?: boolean) => boolean,
+  loan?: LoanReview,
+) {
+  modal(
+    'Importer Excel',
+    `<p class="small">${esc(item.name)} · ${label(item.month)}</p>${select('sheet', 'Feuille', book.map((s, i) => opt(i, esc(s.name), 0)).join(''))}
+  <div id="excelMapping"></div><p id="excelMsg" role="status"></p><div class="actions"><button id="skipSheet">Passer</button><button class="primary" id="readSheet">Vérifier les lignes</button></div>`,
+  )
+  const sheet = dialog.querySelector<HTMLSelectElement>('[name=sheet]')!
+  const area = $('#excelMapping'),
+    msg = $('#excelMsg'),
+    next = dialog.querySelector<HTMLButtonElement>('#readSheet')!
+  $('#skipSheet').onclick = () => done()
+  const keys = Object.keys(excelFields) as (keyof Columns)[]
+  const val = (name: string) => area.querySelector<HTMLInputElement>('[name="' + name + '"]')!.value
+  function draw() {
+    const index = Number(sheet.value),
+      source = book[index]
+    area.innerHTML = ''
+    next.disabled = true
+    if (!source) {
+      msg.textContent = 'Aucune feuille lisible.'
+      return
+    }
+    const docId = item.id + ':sheet:' + index
+    if (!loan && state.data.entries.some((e) => e.docId === docId)) {
+      msg.textContent = 'Feuille déjà intégrée. Choisissez une autre feuille.'
+      return
+    }
+    try {
+      const { rows, width, missing, date1904 } = source.read()
+      if (!width) {
+        msg.textContent = 'Feuille vide ou sans valeurs calculées.'
+        return
+      }
+      let header = rows.findIndex((row) => {
+        if (!row) return false
+        const c = excelColumns(row)
+        return c.name >= 0 && Math.max(c.plan, c.actual, c.value, c.debit, c.credit) >= 0
+      })
+      if (header < 0) header = rows.findIndex((row) => row?.some(Boolean))
+      const warn = missing ? `${missing} cellule(s) en erreur ou sans résultat. ` : ''
+      msg.textContent = ''
+      area.innerHTML = `<p class="small">${warn}MAP lit les valeurs enregistrées. Les formules ne sont pas recalculées. ${loan ? '' : 'Sans date, les lignes seront affectées au premier jour du mois choisi.'}</p>`
+      if (loan) {
+        const dateIndex = rows.reduce(
+          (idx, row) => (idx >= 0 ? idx : row.findIndex((x) => /^date/i.test(x ?? ''))),
+          -1,
+        )
+        const text = rows
+          .map((row) =>
+            row.map((v, i) => (i === dateIndex ? excelDate(v, item.month, date1904) || v : v)).join(';'),
+          )
+          .join('\n')
+        area.innerHTML += `<pre class="sourceText">${esc(text.slice(0, 1000))}</pre>`
+        next.onclick = () => loan(text)
+        next.disabled = false
+        return
+      }
+      area.innerHTML +=
+        field(
+          'header',
+          'Ligne des titres (0 si absents)',
+          header + 1,
+          `type="number" min="0" max="${rows.length}"`,
+        ) + '<div id="columns"></div>'
+      function map() {
+        const h = Number(val('header')),
+          row = rows[h - 1] ?? []
+        const detected = excelColumns(row)
+        const sample = rows.slice(h).filter(Boolean).slice(0, 3)
+        const choices = Array.from({ length: width }, (_, i) =>
+          esc(i + 1 + ' · ' + (row[i] || sample[0]?.[i] || '—').slice(0, 55)),
+        )
+        $('#columns').innerHTML =
+          `<details><summary>Aperçu de la feuille</summary><pre class="sourceText">${esc(
+            [row, ...sample]
+              .map((r) => r.join(' | '))
+              .join('\n')
+              .slice(0, 2000),
+          )}</pre></details>
+        <div class="fields">${keys.map((k) => select(k, excelFields[k], opt(-1, 'Ignorer', detected[k]) + choices.map((s, i) => opt(i, s, detected[k])).join(''))).join('')}
+        ${select('fallback', 'Sens par défaut', options(['Dépense', 'Revenu'], 'Dépense'))}
+        ${select('payment', 'Statut par défaut', options(['Prévu', 'Réel'], 'Prévu'))}</div>`
+        msg.textContent = ''
+      }
+      map()
+      area.querySelector<HTMLInputElement>('[name=header]')!.onchange = map
+      next.disabled = false
+      next.onclick = () => {
+        const columns = {} as Columns
+        for (const k of keys) columns[k] = Number(val(k))
+        const choices = Object.values(columns).filter((i) => i >= 0)
+        if (
+          columns.name < 0 ||
+          Math.max(columns.value, columns.actual, columns.plan, columns.debit, columns.credit) < 0
+        ) {
+          msg.textContent = 'Sélectionnez un libellé et au moins une colonne de montants.'
+          return
+        }
+        if (
+          Number(columns.plan >= 0 || columns.actual >= 0) +
+            Number(columns.value >= 0) +
+            Number(columns.credit >= 0 || columns.debit >= 0) >
+          1
+        ) {
+          msg.textContent =
+            'Choisissez un seul mode de lecture des montants (prévu et réel, montant seul ou débit et crédit). Les autres colonnes doivent être sur Ignorer.'
+          return
+        }
+        if (new Set(choices).size !== choices.length) {
+          msg.textContent = 'Une colonne est utilisée deux fois. Vérifiez la correspondance.'
+          return
+        }
+        const result = excelOperations(
+          rows.slice(Number(val('header'))),
+          columns,
+          item.month,
+          date1904,
+          val('fallback') === 'Revenu' ? 'income' : 'expense',
+          val('payment') === 'Réel',
+        )
+        if (!result.ops.length || result.ops.length > 500) {
+          msg.textContent = result.ops.length
+            ? 'Plus de 500 opérations. Divisez la feuille avant de réessayer.'
+            : 'Aucune opération reconnue. Vérifiez les colonnes et les dates.'
+          return
+        }
+        reviewDocument(item, '', done, {
+          ...result,
+          docId,
+          sheet: source.name,
+          back: () => chooseSheet(item, book, done),
+        })
+      }
+    } catch (error) {
+      msg.textContent = error instanceof Error ? error.message : 'Feuille illisible.'
+    }
+  }
+  sheet.onchange = draw
+  draw()
+}

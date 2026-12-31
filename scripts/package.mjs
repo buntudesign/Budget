@@ -15,6 +15,8 @@ for (const name of ['manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'LIC
 }
 mkdirSync('dist/lecture', { recursive: true })
 const readers = [
+  'xlsx.full.min.js',
+  'xlsx-LICENCE.txt',
   'fra.traineddata.gz',
   'heic2any-LICENCE.txt',
   'heic2any.min.js',

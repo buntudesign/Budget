@@ -85,6 +85,7 @@ export interface Paper {
   id: string
 }
 export interface Operation {
+  plan?: number
   name: string
   date: string
   value: number

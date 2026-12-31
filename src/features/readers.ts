@@ -159,3 +159,61 @@ async function documentText(file: File, progress: (msg: string) => void, alive =
 }
 
 export { documentText }
+
+type ExcelCell = { t: string; v?: number | string | boolean; f?: string }
+declare const XLSX: {
+  read(
+    bytes: ArrayBuffer,
+    opts: Record<string, unknown>,
+  ): {
+    SheetNames: string[]
+    Sheets: Record<string, Record<string, ExcelCell>>
+    Workbook?: { WBProps?: { date1904?: boolean } }
+  }
+  utils: { decode_cell(key: string): { c: number; r: number } }
+}
+export const isExcel = (ext: string) => ext === 'xlsx' || ext === 'xls'
+export async function workbook(file: File) {
+  const bytes = await file.arrayBuffer()
+  const magic = new Uint8Array(bytes, 0, 2)
+  if (!((magic[0] === 80 && magic[1] === 75) || (magic[0] === 208 && magic[1] === 207)))
+    throw Error('Format Excel non reconnu')
+  await loadReader('xlsx.full.min.js')
+  const book = XLSX.read(bytes, {
+    type: 'array',
+    cellHTML: false,
+    cellText: false,
+    cellFormula: true,
+    bookVBA: false,
+    sheetRows: 10001,
+  })
+  return book.SheetNames.map((name) => ({
+    name,
+    read() {
+      const sheet = book.Sheets[name]
+      if (!sheet || sheet['!fullref']) throw Error('Feuille absente ou supérieure à 10 000 lignes.')
+      const rows: string[][] = []
+      let missing = 0,
+        width = 0,
+        size = 0
+      for (const key of Object.keys(sheet)) {
+        if (!/^[A-Z]{1,3}\d+$/.test(key)) continue
+        const cell = sheet[key]!
+        if (cell.t === 'e' || cell.v == null || cell.t === 'z') {
+          if (cell.f || cell.t === 'e') missing++
+          continue
+        }
+        const { r, c } = XLSX.utils.decode_cell(key)
+        if (r >= 10000 || c >= 256 || ++size > 150000)
+          throw Error('Feuille trop grande. Limitez les données à 10 000 lignes et 256 colonnes.')
+        const v = String(cell.v)
+          .replace(/[\r\n\t]+/g, ' ')
+          .trim()
+        if (!v) continue
+        width = Math.max(width, c + 1)
+        ;(rows[r] ??= [])[c] = v
+      }
+      return { rows, width, missing, date1904: !!book.Workbook?.WBProps?.date1904 }
+    },
+  }))
+}

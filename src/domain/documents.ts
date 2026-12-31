@@ -268,3 +268,147 @@ export function readDebt(text: string, month: string, paid: boolean): Balance {
     count: count != null && count <= 600 ? count : null,
   }
 }
+
+export const excelFields = {
+  name: 'Libellé',
+  date: 'Date ou jour',
+  cat: 'Catégorie',
+  kind: 'Sens',
+  plan: 'Prévu',
+  actual: 'Réel',
+  value: 'Montant',
+  debit: 'Débit',
+  credit: 'Crédit',
+  status: 'Statut',
+}
+export type Columns = Record<keyof typeof excelFields, number>
+const headers: Record<keyof Columns, RegExp> = {
+  name: /^(libelle|operation|description|intitule|designation|nom|poste|nature|detail|tiers|motif|beneficiaire|transaction|depenses?|charges?|label)$/,
+  date: /^(date.*|jour|echeance)$/,
+  cat: /^(categorie|rubrique|category)$/,
+  kind: /^(sens|type.*|flux)$/,
+  plan: /^(montant )?(prevu|previsionnel|budget|prevision|estime)e?$/,
+  actual: /^(montant )?(reel|paye|effectue|realise)e?$/,
+  value: /^(montant|montant net|valeur|amount|retenu|mensualite|somme)$/,
+  debit: /^(debit|sortie|depenses?)$/,
+  credit: /^(credit|entree|revenus?|recettes?)$/,
+  status: /^(statut|etat|status|pointe)$/,
+}
+export function excelColumns(row: string[]): Columns {
+  const columns = {} as Columns
+  for (const k of Object.keys(headers) as (keyof Columns)[]) {
+    columns[k] = row.findIndex((x) =>
+      headers[k].test(
+        plain(x ?? '')
+          .replace(/\s*\(?(€|eur|euros?)\)?$/, '')
+          .trim(),
+      ),
+    )
+  }
+  if (columns.name === columns.debit) {
+    const other = row.findIndex(
+      (x) => headers.name.test(plain(x ?? '')) && !headers.debit.test(plain(x ?? '')),
+    )
+    if (other >= 0) columns.name = other
+    else columns.debit = -1
+  }
+  if (columns.plan >= 0 || columns.actual >= 0) columns.value = -1
+  return columns
+}
+function excelAmount(value: string) {
+  if (!value || value === '—' || value === '-') return undefined
+  const raw = value
+    .replace(/[\s€]/g, '')
+    .replace(/EUR/gi, '')
+    .replace(/^\((.+)\)$/, '-$1')
+    .replace(/\.(?=\d{3},)/g, '')
+  if (!/^[+-]?\d+([.,]\d+)?$/.test(raw)) return NaN
+  const n = euroText(raw)
+  return Math.abs(n) <= 1e11 ? n : NaN
+}
+export function excelDate(raw: string, month: string, base1904: boolean) {
+  if (!raw) return month + '-01'
+  let iso = ''
+  if (/^\d{1,2}$/.test(raw)) iso = month + '-' + raw.padStart(2, '0')
+  else if (/^\d{4,6}(\.\d+)?$/.test(raw))
+    iso = new Date((Math.floor(+raw) - (base1904 ? 24107 : 25569)) * 86400000).toISOString().slice(0, 10)
+  else {
+    const m = raw.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{2}|\d{4})\b/)
+    iso = m
+      ? (m[3]!.length === 2 ? '20' : '') + m[3] + '-' + m[2]!.padStart(2, '0') + '-' + m[1]!.padStart(2, '0')
+      : raw.slice(0, 10)
+  }
+  const time = Date.parse(iso)
+  return monthOK(iso.slice(0, 7)) &&
+    Number.isFinite(time) &&
+    new Date(time).toISOString().slice(0, 10) === iso
+    ? iso
+    : ''
+}
+export function excelOperations(
+  rows: string[][],
+  columns: Columns,
+  month: string,
+  base1904: boolean,
+  defaultKind: Operation['kind'],
+  paid: boolean,
+) {
+  const ops: Operation[] = []
+  let skipped = 0
+  for (const row of rows) {
+    if (!row?.some(Boolean)) continue
+    const get = (k: keyof Columns) => row[columns[k]] ?? ''
+    const name = get('name'),
+      date = excelDate(get('date'), month, base1904)
+    const [plan, actual, value, debit, credit] = (
+      ['plan', 'actual', 'value', 'debit', 'credit'] as const
+    ).map((k) => excelAmount(get(k)))
+    const v = actual ?? plan ?? (credit || debit || value)
+    if (
+      !name ||
+      name.length > 180 ||
+      !date ||
+      /^(total|sous[- ]total|solde|reste a vivre|synthese)\b/.test(plain(name)) ||
+      [plan, actual, value, debit, credit].some(Number.isNaN) ||
+      v == null ||
+      (v === 0 && !plan) ||
+      (credit && debit)
+    ) {
+      skipped++
+      continue
+    }
+    const direction = plain(get('kind'))
+    const kind = credit
+      ? 'income'
+      : debit
+        ? 'expense'
+        : /transfert|virement interne/.test(direction)
+          ? 'transfer'
+          : /revenu|credit|recette|entree|income|ressource/.test(direction)
+            ? 'income'
+            : /depense|debit|sortie|expense|charge/.test(direction) || v < 0
+              ? 'expense'
+              : defaultKind
+    const status = plain(get('status'))
+    const planned =
+      actual != null
+        ? false
+        : plan != null
+          ? true
+          : /prevu|prevision|non paye|a payer/.test(status)
+            ? true
+            : /reel|paye|pointe|regle/.test(status) || credit || debit
+              ? false
+              : !paid
+    ops.push({
+      name,
+      date,
+      kind,
+      cat: get('cat').slice(0, 200) || classify(name, kind === 'income'),
+      planned,
+      value: Math.abs(v),
+      plan: plan == null ? undefined : Math.abs(plan),
+    })
+  }
+  return { ops, skipped }
+}

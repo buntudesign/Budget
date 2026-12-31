@@ -119,6 +119,8 @@ function hasTemporaryChanges() {
   )
 }
 const formats: Record<string, string> = {
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  xls: 'application/vnd.ms-excel',
   pdf: 'application/pdf',
   png: 'image/png',
   jpg: 'image/jpeg',

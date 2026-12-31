@@ -23,3 +23,6 @@ cp pdfjs-dist/legacy/build/pdf{,.worker}.min.mjs "$out/"
 cp heic2any/dist/heic2any.min.js "$out/"
 cp @tesseract.js-data/fra/4.0.0_best_int/fra.traineddata.gz "$out/"
 for pkg in tesseract.js tesseract.js-core pdfjs-dist heic2any; do cp "$pkg"/LICENSE* "$out/$pkg-LICENCE.txt"; done
+pack excel https://registry.npmjs.org/@e965/xlsx/-/xlsx-0.20.3.tgz '703RN/3OdsRD5mtse2HBX7Um7xwaP9tlswEG6svOtjqokXoX7rJdQj7DyabD2I+xk22RgaIIU+R6BHgkpZGB/w=='
+cp excel/dist/xlsx.full.min.js "$out/"
+cp excel/LICENSE "$out/xlsx-LICENCE.txt"

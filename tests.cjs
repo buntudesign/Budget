@@ -584,3 +584,55 @@ test('Suivi par identifiant et par mois sans doubler une dépense', () => {
   db.statements[0].count = -1
   assert.throws(() => validate(db))
 })
+test('Excel · conserver le prévu et le réel, ignorer le total et les dates invalides', () => {
+  const { excelOperations, excelColumns, excelDate } = require('./.test/src/domain/documents.js')
+  const c = excelColumns(['Libellé', 'Montant prévu', 'Montant réel', 'Type', 'Date', 'Catégorie'])
+  assert.equal(c.value, -1)
+  const { ops, skipped } = excelOperations(
+    [
+      ['Test', '1 234,50 €', '1000', 'Revenu', '29/02/2032', 'Divers'],
+      ['Test B', '8', '', 'Dépense', '2'],
+      ['TOTAL', '21'],
+      ['Invalide', '10', '', '', '31/02/2032'],
+    ],
+    c,
+    '2032-02',
+    false,
+    'expense',
+    false,
+  )
+  assert.equal(skipped, 2)
+  assert.equal(ops[0].value, 100000)
+  assert.equal(ops[0].plan, 123450)
+  assert.equal(ops[0].kind, 'income')
+  assert.equal(ops[0].cat, 'Divers')
+  assert.equal(ops[0].planned, false)
+  assert.equal(ops[1].planned, true)
+  assert.equal(ops[1].date, '2032-02-02')
+  assert.equal(excelDate('25569', '2032-02', false), '1970-01-01')
+  assert.equal(excelDate('24107', '2032-02', true), '1970-01-01')
+})
+test('Excel · débit, crédit, colonnes réaffectées et montants ambigus', () => {
+  const { excelOperations, excelColumns } = require('./.test/src/domain/documents.js')
+  const c = excelColumns(['Tiers', 'Débit', 'Crédit'])
+  const result = excelOperations(
+    [
+      ['Test', '-4,00', ''],
+      ['Fictif', '', '2.50'],
+      ['Erreur', '10', '5'],
+    ],
+    c,
+    '2031-02',
+    false,
+    'expense',
+    false,
+  )
+  assert.deepEqual(
+    result.ops.map((o) => [o.kind, o.value, o.planned]),
+    [
+      ['expense', 400, false],
+      ['income', 250, false],
+    ],
+  )
+  assert.equal(result.skipped, 1)
+})
