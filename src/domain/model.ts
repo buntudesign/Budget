@@ -39,6 +39,10 @@ export interface Funding {
   paid: number
 }
 export interface Basket {
+  frequency?: import('./grocery-periods.js').GroceryFrequency
+  rollover?: boolean
+  periodActual?: number[]
+  linked?: boolean
   id: string
   items: Product[]
   limit: number
