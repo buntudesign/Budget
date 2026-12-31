@@ -181,6 +181,8 @@ function carry(db: Ledger, from: string, onlyCard = false) {
     const basket = structuredClone(db.baskets[from])
     basket.excluded = []
     basket.spent = 0
+    basket.periodActual = []
+    basket.linked = false
     for (const f of basket.funding || []) {
       f.collected = 0
       f.paid = 0
